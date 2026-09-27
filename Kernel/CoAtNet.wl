@@ -1,0 +1,412 @@
+(* ::Package:: *)
+
+(* CoAtNet for the Wolfram Language: convolution and attention in one network.
+
+   Dai, Liu, Le, Tan. "CoAtNet: Marrying Convolution and Attention for All Data
+   Sizes." NeurIPS 2021. arXiv:2106.04803.
+
+   The network has five stages. S0 is a convolutional stem, S1 and S2 are MBConv
+   stages (depthwise convolution with squeeze-and-excitation), S3 and S4 are
+   Transformer stages with relative attention. Each stage halves the height and
+   width, so the input size must be a multiple of 32.
+
+   Tensors are channel-first throughout: {channels, height, width}. *)
+
+BeginPackage["CoAtNet`"];
+
+CoAtNet::usage =
+  "CoAtNet[\"name\"] builds an uninitialised CoAtNet network for the named variant (see CoAtNetVariants[]).\n" <>
+  "CoAtNet[config] builds one from a configuration association (see CoAtNetConfig).\n" <>
+  "Options: \"InputSize\", \"InputChannels\", \"Classes\", \"MultiLabel\", \"Encoder\", \"Output\", \"Dropout\".";
+
+CoAtNetConfig::usage =
+  "CoAtNetConfig[\"name\"] gives the configuration association of a named variant; " <>
+  "CoAtNetConfig[\"name\", key -> value, ...] gives it with some values changed.";
+
+CoAtNetVariants::usage = "CoAtNetVariants[] lists the named variants.";
+
+CoAtNetTrain::usage =
+  "CoAtNetTrain[net, data, opts] trains a CoAtNet network with NetTrain, keeping the fixed " <>
+  "relative-coordinate arrays fixed. Any NetTrain option may be given.";
+
+CoAtNetFeatureExtractor::usage =
+  "CoAtNetFeatureExtractor[net] gives the part of a trained CoAtNet classifier that outputs the pooled feature vector.";
+
+CoAtNetParameterCount::usage = "CoAtNetParameterCount[net] gives the number of learnable numbers in a CoAtNet network.";
+
+CoAtNet::size = "\"InputSize\" must be two positive multiples of 32; got `1`.";
+CoAtNet::variant = "Unknown CoAtNet variant `1`. Known variants: `2`.";
+CoAtNet::heads = "Stage `1` has `2` channels, which is not a multiple of the head dimension `3`.";
+CoAtNet::layout = "\"Layout\" must be a list of four stage types, each \"C\" (MBConv) or \"T\" (Transformer); got `1`.";
+CoAtNet::config = "The configuration needs `1` block counts and channel counts (stem plus four stages); got `2` and `3`.";
+CoAtNet::output = "\"Output\" must be \"Classifier\", \"Logits\", \"Features\" or \"FeatureMap\"; got `1`.";
+
+Begin["`Private`"];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Variants                                                                              *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* Block counts {L0, L1, L2, L3, L4} and channel counts {D0, ..., D4}, as in Table 3 of
+   the paper. The paper prints 1026 for CoAtNet-2's last stage; 1024 is used here (and
+   in the reference implementations). "CoAtNet-Nano" is not in the paper: it is a tiny
+   network for tests and quick experiments. *)
+$variants = <|
+  "CoAtNet-0" -> <|"Blocks" -> {2, 2, 3, 5, 2}, "Channels" -> {64, 96, 192, 384, 768}|>,
+  "CoAtNet-1" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {64, 96, 192, 384, 768}|>,
+  "CoAtNet-2" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {128, 128, 256, 512, 1024}|>,
+  "CoAtNet-3" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {192, 192, 384, 768, 1536}|>,
+  "CoAtNet-4" -> <|"Blocks" -> {2, 2, 12, 28, 2}, "Channels" -> {192, 192, 384, 768, 1536}|>,
+  "CoAtNet-Nano" -> <|"Blocks" -> {2, 1, 1, 1, 1}, "Channels" -> {16, 16, 32, 64, 128}|>
+|>;
+
+$defaults = <|
+  "Layout" -> {"C", "C", "T", "T"},  (* stage types of S1-S4 *)
+  "HeadDimension" -> 32,             (* channels per attention head *)
+  "Expansion" -> 4,                  (* MBConv inner width, times the block's output channels *)
+  "SqueezeRatio" -> 0.25,            (* squeeze-and-excitation width, times the block's input channels *)
+  "MLPRatio" -> 4,                   (* Transformer feed-forward width, times the channels *)
+  "Pooling" -> Mean,                 (* 2 x 2 pooling used when a stage halves the size *)
+  "RelativeBiasHidden" -> 64         (* width of the MLP that turns relative positions into attention bias *)
+|>;
+
+CoAtNetVariants[] := Keys[$variants];
+
+CoAtNetConfig[name_String, changes___Rule] := If[
+  KeyExistsQ[$variants, name],
+  Join[$defaults, $variants[name], <|"Name" -> name|>, Association[{changes}]],
+  Message[CoAtNet::variant, name, Keys[$variants]]; $Failed
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Small pieces                                                                          *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* GELU, tanh form (Hendrycks and Gimpel). *)
+gelu[] := ElementwiseLayer[0.5 # (1 + Tanh[0.7978845608028654 (# + 0.044715 #^3)]) &];
+
+(* SiLU / swish, used inside squeeze-and-excitation. *)
+silu[] := ElementwiseLayer[# LogisticSigmoid[#] &];
+
+(* Layer normalisation over the channels of a {C, H, W} tensor: statistics over level 1
+   (channels) at each position, one learned scale and bias per channel. *)
+channelNorm[] := NormalizationLayer[1, 1];
+
+conv1x1[n_] := ConvolutionLayer[n, {1, 1}];
+
+halve[fn_] := PoolingLayer[{2, 2}, {2, 2}, "Function" -> fn];
+
+(* Relative position of every key from every query on an h x w grid, scaled to [-1, 1]:
+   an array {2, n, n} with n = h w (row offset, column offset). *)
+relativeCoordinates[h_Integer, w_Integer] := Module[{pos, d},
+  pos = Flatten[Table[{i, j}, {i, 0, h - 1}, {j, 0, w - 1}], 1];
+  d = Outer[Subtract, pos, pos, 1];                                   (* {n, n, 2} *)
+  d = Map[# / {Max[h - 1, 1], Max[w - 1, 1]} &, d, {2}];
+  N @ Transpose[d, {2, 3, 1}]                                         (* {2, n, n} *)
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Squeeze-and-excitation                                                                *)
+(* ---------------------------------------------------------------------------------- *)
+
+squeezeExcite[c_Integer, hidden_Integer, {h_Integer, w_Integer}] := NetGraph[
+  <|
+    "squeeze" -> AggregationLayer[Mean, 2 ;; All],   (* {C, H, W} -> {C} *)
+    "reduce" -> LinearLayer[hidden],
+    "act" -> silu[],
+    "restore" -> LinearLayer[c],
+    "gate" -> ElementwiseLayer[LogisticSigmoid],
+    "spread" -> ReplicateLayer[{h, w}, 2],             (* {C} -> {C, H, W} *)
+    "scale" -> ThreadingLayer[Times]
+  |>,
+  {
+    NetPort["Input"] -> "squeeze" -> "reduce" -> "act" -> "restore" -> "gate" -> "spread",
+    {NetPort["Input"], "spread"} -> "scale"
+  },
+  "Input" -> {c, h, w}
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* MBConv block (stages S1, S2)                                                          *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* Pre-norm inverted bottleneck:
+     x -> BN -> 1x1 expand -> BN -> GELU -> 3x3 depthwise (stride) -> BN -> GELU -> SE -> 1x1 project
+   plus a shortcut: the input itself, or (when the size halves or the width changes)
+   2 x 2 pooling and a 1x1 projection. *)
+mbconvBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, cfg_Association] := Module[
+  {mid, se, ho, wo, layers, edges},
+  mid = cout * cfg["Expansion"];
+  se = Max[8, Round[cfg["SqueezeRatio"] cin]];
+  {ho, wo} = {h, w} / stride;
+  layers = <|
+    "norm" -> BatchNormalizationLayer[],
+    "expand" -> conv1x1[mid],
+    "bn1" -> BatchNormalizationLayer[],
+    "act1" -> gelu[],
+    "depthwise" -> ConvolutionLayer[mid, {3, 3}, "Stride" -> stride, "PaddingSize" -> 1, "ChannelGroups" -> mid],
+    "bn2" -> BatchNormalizationLayer[],
+    "act2" -> gelu[],
+    "se" -> squeezeExcite[mid, se, {ho, wo}],
+    "project" -> conv1x1[cout],
+    "add" -> ThreadingLayer[Plus]
+  |>;
+  edges = {NetPort["Input"] -> "norm" -> "expand" -> "bn1" -> "act1" -> "depthwise" -> "bn2" -> "act2" -> "se" -> "project"};
+  Which[
+    stride == 2,
+      layers = Join[layers, <|"shortcutPool" -> halve[cfg["Pooling"]], "shortcutProject" -> conv1x1[cout]|>];
+      AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
+      AppendTo[edges, {"project", "shortcutProject"} -> "add"],
+    cin =!= cout,
+      layers = Join[layers, <|"shortcutProject" -> conv1x1[cout]|>];
+      AppendTo[edges, NetPort["Input"] -> "shortcutProject"];
+      AppendTo[edges, {"project", "shortcutProject"} -> "add"],
+    True,
+      AppendTo[edges, {"project", NetPort["Input"]} -> "add"]
+  ];
+  NetGraph[layers, edges, "Input" -> {cin, h, w}]
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Relative attention (stages S3, S4)                                                   *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* One head. Its input stacks the head's query, key and value ({d, n} each) and its
+   bias ({n, n}) into one {3d + n, n} array, so that NetMapOperator can run all heads:
+     scores = q^T k / sqrt(d) + bias    ({n queries, n keys})
+     weights = softmax over the keys
+     output = v . weights^T             ({d, n}) *)
+attentionHead[d_Integer, n_Integer] := NetGraph[
+  <|
+    "q" -> PartLayer[1 ;; d],
+    "k" -> PartLayer[d + 1 ;; 2 d],
+    "v" -> PartLayer[2 d + 1 ;; 3 d],
+    "bias" -> PartLayer[3 d + 1 ;; 3 d + n],
+    "qT" -> TransposeLayer[],
+    "scores" -> DotLayer[],
+    "scale" -> With[{s = N[1 / Sqrt[d]]}, ElementwiseLayer[s # &]],
+    "addBias" -> ThreadingLayer[Plus],
+    "softmax" -> SoftmaxLayer[-1],
+    "weightsT" -> TransposeLayer[],
+    "mix" -> DotLayer[]
+  |>,
+  {
+    NetPort["Input"] -> "q" -> "qT",
+    NetPort["Input"] -> "k",
+    {"qT", "k"} -> "scores" -> "scale",
+    NetPort["Input"] -> "bias",
+    {"scale", "bias"} -> "addBias" -> "softmax" -> "weightsT",
+    NetPort["Input"] -> "v",
+    {"v", "weightsT"} -> "mix"
+  },
+  "Input" -> {3 d + n, n}
+];
+
+(* Multi-head self-attention over the h x w positions of a {cin, h, w} tensor, with a
+   relative position bias. The bias of each head for each (query, key) pair comes from
+   a small MLP applied to their relative position; the MLP is shared by all pairs, so
+   the bias depends only on the offset (translation invariant), as in the paper.
+   The paper stores one number per offset in a table; building the same thing with
+   Wolfram layers would need a gather operation, so the MLP form (used by timm's
+   "rmlp" CoAtNet models) is used instead. *)
+relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer, hidden_Integer] := Module[
+  {n = h w, heads = cout / d},
+  NetGraph[
+    <|
+      "query" -> conv1x1[cout], "key" -> conv1x1[cout], "value" -> conv1x1[cout],
+      "queryHeads" -> ReshapeLayer[{heads, d, n}],
+      "keyHeads" -> ReshapeLayer[{heads, d, n}],
+      "valueHeads" -> ReshapeLayer[{heads, d, n}],
+      "relativePositions" -> ConstantArrayLayer["Array" -> relativeCoordinates[h, w]],   (* fixed; see CoAtNetTrain *)
+      "bias" -> NetChain[{conv1x1[hidden], ElementwiseLayer[Ramp], conv1x1[heads]}],     (* {heads, n, n} *)
+      "stack" -> CatenateLayer[2],                                                       (* {heads, 3d + n, n} *)
+      "heads" -> NetMapOperator[attentionHead[d, n]],                                    (* {heads, d, n} *)
+      "merge" -> ReshapeLayer[{cout, h, w}],
+      "output" -> conv1x1[cout]
+    |>,
+    {
+      NetPort["Input"] -> "query" -> "queryHeads",
+      NetPort["Input"] -> "key" -> "keyHeads",
+      NetPort["Input"] -> "value" -> "valueHeads",
+      "relativePositions" -> "bias",
+      {"queryHeads", "keyHeads", "valueHeads", "bias"} -> "stack" -> "heads" -> "merge" -> "output"
+    },
+    "Input" -> {cin, h, w}
+  ]
+];
+
+(* Pre-norm Transformer block:
+     x <- shortcut(x) + attention(norm(x))       (pooled first when the size halves)
+     x <- x + MLP(norm(x))
+   The shortcut is the input itself, or 2 x 2 pooling and a 1x1 projection. *)
+transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_, cfg_Association] := Module[
+  {ho, wo, d = cfg["HeadDimension"], layers, edges, attentionInput},
+  {ho, wo} = If[downsample, {h, w} / 2, {h, w}];
+  layers = <|
+    "norm1" -> channelNorm[],
+    "attention" -> relativeAttention[cin, cout, {ho, wo}, d, cfg["RelativeBiasHidden"]],
+    "add1" -> ThreadingLayer[Plus],
+    "norm2" -> channelNorm[],
+    "mlp" -> NetChain[{conv1x1[cout cfg["MLPRatio"]], gelu[], conv1x1[cout]}],
+    "add2" -> ThreadingLayer[Plus]
+  |>;
+  edges = {};
+  If[downsample,
+    layers = Join[layers, <|"attentionPool" -> halve[cfg["Pooling"]], "shortcutPool" -> halve[cfg["Pooling"]],
+                            "shortcutProject" -> conv1x1[cout]|>];
+    AppendTo[edges, NetPort["Input"] -> "norm1" -> "attentionPool" -> "attention"];
+    AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
+    AppendTo[edges, {"attention", "shortcutProject"} -> "add1"],
+    AppendTo[edges, NetPort["Input"] -> "norm1" -> "attention"];
+    If[cin =!= cout,
+      layers = Join[layers, <|"shortcutProject" -> conv1x1[cout]|>];
+      AppendTo[edges, NetPort["Input"] -> "shortcutProject"];
+      AppendTo[edges, {"attention", "shortcutProject"} -> "add1"],
+      AppendTo[edges, {"attention", NetPort["Input"]} -> "add1"]
+    ]
+  ];
+  AppendTo[edges, "add1" -> "norm2" -> "mlp"];
+  AppendTo[edges, {"mlp", "add1"} -> "add2"];
+  NetGraph[layers, edges, "Input" -> {cin, h, w}]
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Stem, stages, head                                                                    *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* S0: `count` 3x3 convolutions, the first with stride 2. *)
+stem[cin_Integer, c_Integer, count_Integer, {h_Integer, w_Integer}] := NetChain[
+  Flatten[{
+    ConvolutionLayer[c, {3, 3}, "Stride" -> 2, "PaddingSize" -> 1],
+    Table[{BatchNormalizationLayer[], gelu[], ConvolutionLayer[c, {3, 3}, "PaddingSize" -> 1]}, {count - 1}]
+  }],
+  "Input" -> {cin, h, w}
+];
+
+(* One stage: the first block halves the size and changes the width. *)
+stage["C", cin_, cout_, blocks_, {h_, w_}, cfg_] := NetChain[
+  Table[If[b == 1, mbconvBlock[cin, cout, {h, w}, 2, cfg], mbconvBlock[cout, cout, {h, w} / 2, 1, cfg]], {b, blocks}]
+];
+stage["T", cin_, cout_, blocks_, {h_, w_}, cfg_] := NetChain[
+  Table[If[b == 1, transformerBlock[cin, cout, {h, w}, True, cfg], transformerBlock[cout, cout, {h, w} / 2, False, cfg]],
+    {b, blocks}]
+];
+
+imageEncoder[channels_, {h_, w_}] := Which[
+  channels == 3,
+    NetEncoder[{"Image", {w, h}, "ColorSpace" -> "RGB",
+      "MeanImage" -> {0.485, 0.456, 0.406}, "VarianceImage" -> {0.229, 0.224, 0.225}^2}],
+  channels == 1,
+    NetEncoder[{"Image", {w, h}, "ColorSpace" -> "Grayscale", "MeanImage" -> {0.5}, "VarianceImage" -> {0.25}}],
+  True, None
+];
+
+head[c_Integer, {h_Integer, w_Integer}, mode_String, classes_, multiLabel_, dropout_] := Module[{n, layers},
+  n = If[ListQ[classes], Length[classes], classes];
+  layers = <|"norm" -> channelNorm[]|>;
+  If[mode =!= "FeatureMap", layers["pool"] = AggregationLayer[Mean, 2 ;; All]];
+  If[MemberQ[{"Classifier", "Logits"}, mode],
+    If[dropout > 0, layers["dropout"] = DropoutLayer[dropout]];
+    layers["classifier"] = LinearLayer[n];
+    If[mode === "Classifier",
+      layers["probabilities"] = If[TrueQ[multiLabel], ElementwiseLayer[LogisticSigmoid], SoftmaxLayer[]]]
+  ];
+  NetChain[layers, "Input" -> {c, h, w}]
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* CoAtNet                                                                               *)
+(* ---------------------------------------------------------------------------------- *)
+
+Options[CoAtNet] = {
+  "InputSize" -> {224, 224},   (* {height, width}, or one number for a square; multiples of 32 *)
+  "InputChannels" -> 3,        (* 3 = RGB image, 1 = greyscale image, other = raw arrays *)
+  "Classes" -> 1000,           (* a number, or a list of class labels *)
+  "MultiLabel" -> False,       (* True: one independent probability per class (sigmoid) *)
+  "Encoder" -> Automatic,      (* Automatic: an image encoder for 1 or 3 channels; None: raw {C, H, W} arrays *)
+  "Output" -> "Classifier",    (* "Classifier", "Logits", "Features" (pooled vector), "FeatureMap" *)
+  "Dropout" -> 0.              (* dropout before the classifier *)
+};
+
+CoAtNet[name_String, opts : OptionsPattern[]] := With[{cfg = CoAtNetConfig[name]},
+  If[FailureQ[cfg], $Failed, CoAtNet[cfg, opts]]
+];
+
+CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
+  {cfg, h, w, cin, blocks, channels, layout, bad, mode, classes, size, layers, prev, encoder, decoder},
+  cfg = Join[$defaults, cfg0];
+  {h, w} = Replace[OptionValue["InputSize"], n_Integer :> {n, n}];
+  If[!(IntegerQ[h] && IntegerQ[w] && h > 0 && w > 0 && Mod[h, 32] == 0 && Mod[w, 32] == 0),
+    Message[CoAtNet::size, OptionValue["InputSize"]]; Return[$Failed]];
+  blocks = cfg["Blocks"]; channels = cfg["Channels"]; layout = cfg["Layout"];
+  If[Length[blocks] =!= 5 || Length[channels] =!= 5,
+    Message[CoAtNet::config, 5, Length[blocks], Length[channels]]; Return[$Failed]];
+  If[!(ListQ[layout] && Length[layout] == 4 && SubsetQ[{"C", "T"}, layout]),
+    Message[CoAtNet::layout, layout]; Return[$Failed]];
+  bad = SelectFirst[Range[4], layout[[#]] === "T" && !Divisible[channels[[# + 1]], cfg["HeadDimension"]] &, None];
+  If[bad =!= None, Message[CoAtNet::heads, bad, channels[[bad + 1]], cfg["HeadDimension"]]; Return[$Failed]];
+  mode = OptionValue["Output"];
+  If[!MemberQ[{"Classifier", "Logits", "Features", "FeatureMap"}, mode], Message[CoAtNet::output, mode]; Return[$Failed]];
+  cin = OptionValue["InputChannels"];
+  classes = OptionValue["Classes"];
+
+  layers = <|"stem" -> stem[cin, channels[[1]], blocks[[1]], {h, w}]|>;
+  size = {h, w} / 2; prev = channels[[1]];
+  Do[
+    layers["stage" <> ToString[s]] = stage[layout[[s]], prev, channels[[s + 1]], blocks[[s + 1]], size, cfg];
+    size = size / 2; prev = channels[[s + 1]],
+    {s, 4}
+  ];
+  layers["head"] = head[prev, size, mode, classes, OptionValue["MultiLabel"], OptionValue["Dropout"]];
+
+  encoder = Replace[OptionValue["Encoder"], Automatic :> imageEncoder[cin, {h, w}]];
+  decoder = If[mode === "Classifier" && ListQ[classes] && !TrueQ[OptionValue["MultiLabel"]],
+    NetDecoder[{"Class", classes}], Automatic];
+  If[decoder === Automatic,
+    NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}]],
+    NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}], "Output" -> decoder]
+  ]
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Training and utilities                                                                *)
+(* ---------------------------------------------------------------------------------- *)
+
+layerTable[net_] := Quiet @ Check[Information[net, "Layers"], NetInformation[net, "Layers"]];
+
+(* The relative-position arrays are fixed inputs to the bias MLP, not parameters. *)
+fixedArrays[net_] := Thread[Keys @ Select[layerTable[net], Head[#] === ConstantArrayLayer &] -> 0];
+
+Options[CoAtNetTrain] = {Method -> {"ADAM", "LearningRate" -> 0.001}};
+
+CoAtNetTrain[net_, data_, opts : OptionsPattern[{CoAtNetTrain, NetTrain}]] :=
+  trainWith[net, data, {}, {opts}];
+
+(* With a NetTrain property, e.g. All or "TrainedNet", as the third argument. *)
+CoAtNetTrain[net_, data_, prop : (All | _String | {__String}), opts : OptionsPattern[{CoAtNetTrain, NetTrain}]] :=
+  trainWith[net, data, {prop}, {opts}];
+
+trainWith[net_, data_, prop_List, rules_List] := Module[{multipliers, rest},
+  multipliers = Join[fixedArrays[net], Flatten[{Lookup[rules, LearningRateMultipliers, {}]}]];
+  rest = FilterRules[rules, Except[LearningRateMultipliers]];
+  NetTrain[net, data, Sequence @@ prop, Sequence @@ rest,
+    If[FreeQ[rest, Method], Method -> OptionValue[CoAtNetTrain, Method], Nothing],
+    If[multipliers === {}, Nothing, LearningRateMultipliers -> multipliers]]
+];
+
+(* Everything up to and including the head's pooling: image in, feature vector out. *)
+CoAtNetFeatureExtractor[net_NetChain] := NetChain[<|
+  "body" -> NetTake[net, "stage4"],
+  "head" -> NetTake[NetExtract[net, "head"], "pool"]
+|>];
+
+CoAtNetParameterCount[net_] := Module[{all, fixed},
+  all = Quiet @ Check[Information[net, "ArraysTotalElementCount"], NetInformation[net, "ArraysTotalElementCount"]];
+  fixed = Total[Times @@ Dimensions[NetExtract[#, "Array"]] & /@
+    Values[Select[layerTable[net], Head[#] === ConstantArrayLayer &]]];
+  all - fixed
+];
+
+End[];
+
+EndPackage[];
