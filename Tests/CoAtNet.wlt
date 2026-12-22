@@ -31,7 +31,7 @@ VerificationTest[
 VerificationTest[
   Module[{layer = NetInitialize[NormalizationLayer[1, 1, "Input" -> {4, 3, 3}]], x = RandomReal[{-2, 3}, {4, 3, 3}], mean, var},
     mean = Mean[x]; var = Mean[(# - mean)^2 & /@ x];
-    Max[Abs[Normal[layer[x]] - ((# - mean) / Sqrt[var] & /@ x)]] < 10.^-2],   (* the layer's small epsilon aside *)
+    Max[Abs[Normal[layer[x]] - ((# - mean) / Sqrt[var + 0.001] & /@ x)]] < 10.^-2],   (* 0.001: the layer's default "Epsilon" *)
   True, TestID -> "layernorm-over-channels"]
 
 VerificationTest[
@@ -123,6 +123,11 @@ VerificationTest[
   23*^6 < CoAtNetParameterCount[NetInitialize @ CoAtNet["CoAtNet-0"]] < 27*^6,
   True, TestID -> "coatnet0-parameter-count"]
 
+(* CoAtNet-Nano has one Transformer block in each of S3 and S4, so two fixed arrays. *)
+VerificationTest[
+  Length @ CoAtNet`Private`fixedArrays[CoAtNet["CoAtNet-Nano", "InputSize" -> 64]],
+  2, TestID -> "fixed-arrays-are-found"]
+
 (* --- training ------------------------------------------------------------------------ *)
 
 VerificationTest[
@@ -132,8 +137,8 @@ VerificationTest[
     data = Join[
       Table[Image[ConstantArray[0.2, {64, 64, 3}] + RandomReal[0.05, {64, 64, 3}], ColorSpace -> "RGB"] -> "a", 8],
       Table[Image[ConstantArray[0.8, {64, 64, 3}] + RandomReal[0.05, {64, 64, 3}], ColorSpace -> "RGB"] -> "b", 8]];
-    result = CoAtNetTrain[net, data, MaxTrainingRounds -> 30, BatchSize -> 4, TargetDevice -> "CPU",
-      TrainingProgressReporting -> None, All];
+    result = CoAtNetTrain[net, data, All, MaxTrainingRounds -> 30, BatchSize -> 4, TargetDevice -> "CPU",
+      TrainingProgressReporting -> None];
     {result["RoundLossList"][[-1]] < result["RoundLossList"][[1]],
      Count[Thread[result["TrainedNet"][data[[All, 1]]] == data[[All, 2]]], True] >= 14}],
   {True, True}, TimeConstraint -> 600, TestID -> "nano-learns-a-simple-task"]
@@ -149,3 +154,11 @@ VerificationTest[
     after = Normal @ NetExtract[trained, {"stage3", 1, "attention", "relativePositions", "Array"}];
     before == after],
   True, TimeConstraint -> 300, TestID -> "relative-positions-stay-fixed"]
+
+(* The caller's own Method and a single learning rate multiplier are both accepted. *)
+VerificationTest[
+  Module[{net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2]},
+    Head @ CoAtNetTrain[net, Table[randomImage[{64, 64}] -> RandomInteger[{1, 2}], 8],
+      Method -> "SGD", LearningRateMultipliers -> 0.5, MaxTrainingRounds -> 1, BatchSize -> 4,
+      TargetDevice -> "CPU", TrainingProgressReporting -> None]],
+  NetChain, TimeConstraint -> 300, TestID -> "train-accepts-own-options"]

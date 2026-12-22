@@ -217,7 +217,7 @@ relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer, 
       "queryHeads" -> ReshapeLayer[{heads, d, n}],
       "keyHeads" -> ReshapeLayer[{heads, d, n}],
       "valueHeads" -> ReshapeLayer[{heads, d, n}],
-      "relativePositions" -> ConstantArrayLayer["Array" -> relativeCoordinates[h, w]],   (* fixed; see CoAtNetTrain *)
+      "relativePositions" -> NetArrayLayer["Array" -> relativeCoordinates[h, w], LearningRateMultipliers -> 0],   (* fixed, not learned *)
       "bias" -> NetChain[{conv1x1[hidden], ElementwiseLayer[Ramp], conv1x1[heads]}],     (* {heads, n, n} *)
       "stack" -> CatenateLayer[2],                                                       (* {heads, 3d + n, n} *)
       "heads" -> NetMapOperator[attentionHead[d, n]],                                    (* {heads, d, n} *)
@@ -374,8 +374,10 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
 
 layerTable[net_] := Quiet @ Check[Information[net, "Layers"], NetInformation[net, "Layers"]];
 
-(* The relative-position arrays are fixed inputs to the bias MLP, not parameters. *)
-fixedArrays[net_] := Thread[Keys @ Select[layerTable[net], Head[#] === ConstantArrayLayer &] -> 0];
+(* The relative-position arrays are fixed inputs to the bias MLP, not parameters. They are
+   the only NetArrayLayers in the network. *)
+fixedLayers[net_] := Select[layerTable[net], Head[#] === NetArrayLayer &];
+fixedArrays[net_] := Map[# -> 0 &, Keys[fixedLayers[net]]];
 
 Options[CoAtNetTrain] = {Method -> {"ADAM", "LearningRate" -> 0.001}};
 
@@ -386,12 +388,20 @@ CoAtNetTrain[net_, data_, opts : OptionsPattern[{CoAtNetTrain, NetTrain}]] :=
 CoAtNetTrain[net_, data_, prop : (All | _String | {__String}), opts : OptionsPattern[{CoAtNetTrain, NetTrain}]] :=
   trainWith[net, data, {prop}, {opts}];
 
-trainWith[net_, data_, prop_List, rules_List] := Module[{multipliers, rest},
-  multipliers = Join[fixedArrays[net], Flatten[{Lookup[rules, LearningRateMultipliers, {}]}]];
-  rest = FilterRules[rules, Except[LearningRateMultipliers]];
-  NetTrain[net, data, Sequence @@ prop, Sequence @@ rest,
-    If[FreeQ[rest, Method], Method -> OptionValue[CoAtNetTrain, Method], Nothing],
-    If[multipliers === {}, Nothing, LearningRateMultipliers -> multipliers]]
+(* The arguments are collected in one list first: Nothing only disappears inside lists. *)
+trainWith[net_, data_, prop_List, rules_List] := Module[{given, multipliers, arguments},
+  given = Flatten[rules];
+  (* NetTrain also accepts Automatic or one number for all layers. *)
+  multipliers = Replace[Lookup[given, LearningRateMultipliers, Automatic],
+    {Automatic -> {}, r : (_?NumericQ | None) :> {_ -> r}, r_Rule :> {r}}];
+  multipliers = Join[fixedArrays[net], multipliers];   (* the first matching rule wins *)
+  arguments = Join[
+    prop,
+    FilterRules[given, Except[LearningRateMultipliers]],
+    If[MemberQ[Keys[given], Method], {}, FilterRules[Options[CoAtNetTrain], Method]],
+    If[multipliers === {}, {}, {LearningRateMultipliers -> multipliers}]
+  ];
+  NetTrain[net, data, Sequence @@ arguments]
 ];
 
 (* Everything up to and including the head's pooling: image in, feature vector out. *)
@@ -402,8 +412,7 @@ CoAtNetFeatureExtractor[net_NetChain] := NetChain[<|
 
 CoAtNetParameterCount[net_] := Module[{all, fixed},
   all = Quiet @ Check[Information[net, "ArraysTotalElementCount"], NetInformation[net, "ArraysTotalElementCount"]];
-  fixed = Total[Times @@ Dimensions[NetExtract[#, "Array"]] & /@
-    Values[Select[layerTable[net], Head[#] === ConstantArrayLayer &]]];
+  fixed = Total[Times @@ Dimensions[NetExtract[#, "Array"]] & /@ Values[fixedLayers[net]]];
   all - fixed
 ];
 

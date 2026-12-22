@@ -127,8 +127,8 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
   in the paper. The paper stores one number per offset in a table; building
   that from Wolfram layers would need a gather operation, so here a small MLP
   turns each offset into the bias (the approach timm's `coatnet_rmlp` models
-  use). The offsets are a fixed array inside the network, and `CoAtNetTrain`
-  keeps them fixed.
+  use). The offsets are a fixed array inside the network, with a learning rate
+  multiplier of 0, so training does not change them.
 * **The network is built for one input size**, because attention's bias
   depends on the number of positions. Build a new network for a new size.
 
@@ -138,12 +138,12 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
 wolframscript -file Tests/RunTests.wls
 ```
 
-25 tests: configuration and error messages; the layer normalisation, the
+27 tests: configuration and error messages; the layer normalisation, the
 attention head (uniform attention with no signal, following a strong bias),
 block shapes; whole networks (probabilities, labels, multi-label, features,
 raw arrays, feature extractor); the CoAtNet-0 parameter count; and training
 CoAtNet-Nano on a simple two-class task, checking that the loss falls and that
-the fixed position arrays stay fixed.
+the fixed position arrays stay fixed and that your own training options are used.
 
 **Status: version 0.1.0 was written without access to a Wolfram kernel**, so
 the tests have not yet been run. Run them first and report any failure.
