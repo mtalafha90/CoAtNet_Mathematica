@@ -398,7 +398,7 @@ trainWith[net_, data_, prop_List, rules_List] := Module[{given, multipliers, arg
   arguments = Join[
     prop,
     FilterRules[given, Except[LearningRateMultipliers]],
-    If[MemberQ[Keys[given], Method], {}, FilterRules[Options[CoAtNetTrain], Method]],
+    If[MemberQ[Keys[given], Method], {}, {Method -> OptionValue[CoAtNetTrain, Method]}],
     If[multipliers === {}, {}, {LearningRateMultipliers -> multipliers}]
   ];
   NetTrain[net, data, Sequence @@ arguments]
