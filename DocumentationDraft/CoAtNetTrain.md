@@ -15,7 +15,7 @@
 |---|---|---|
 | `Method` | `{"ADAM", "LearningRate" -> 0.001}` | training method |
 
-- The arrays that hold relative positions are never trained. Your own `LearningRateMultipliers` apply to the rest of the network.
+- The fixed arrays that select relative positions are never trained; the relative position bias tables are. Your own `LearningRateMultipliers` apply to the rest of the network.
 - For a network built with `"MultiLabel" -> True`, give each target as a list of 0s and 1s, with one number per class.
 - Use `TargetDevice -> "GPU"` for the larger variants if you have a supported GPU.
 
@@ -115,7 +115,7 @@ trained = CoAtNetTrain[net, train, MaxTrainingRounds -> 5, BatchSize -> 32, Rand
 N[Mean[Boole[MapThread[SameQ, {trained[Keys[test]], Values[test]}]]]]
 ```
 
-Expected: `0.892` under Wolfram Engine 15.0, far above the 0.1 that guessing would score. After 5 rounds on 2,000 images, about 89% of new digits are classified correctly.
+Expected: `0.898` under Wolfram Engine 15.0, far above the 0.1 that guessing would score. After 5 rounds on 2,000 images, about 90% of new digits are classified correctly.
 
 ## Possible Issues
 

@@ -22,7 +22,6 @@
 | `"SqueezeRatio"` | `0.25` | squeeze-and-excitation width, relative to the block's input channels |
 | `"MLPRatio"` | `4` | width of the feed-forward part of a Transformer block, relative to its channels |
 | `"Pooling"` | `Mean` | pooling used when a stage halves the size, `Mean` or `Max` |
-| `"RelativeBiasHidden"` | `64` | width of the small network that turns relative positions into attention bias |
 
 - Block and channel counts for CoAtNet-0 to CoAtNet-4 follow Table 3 of the CoAtNet paper. The paper prints 1026 channels for the last stage of CoAtNet-2; this paclet uses 1024.
 

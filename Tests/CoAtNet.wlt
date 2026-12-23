@@ -38,13 +38,19 @@ VerificationTest[
   Dimensions @ Normal @ ReplicateLayer[{3, 5}, 2, "Input" -> {4}][{1., 2., 3., 4.}], {4, 3, 5},
   TestID -> "replicate-vector-to-map"]
 
+(* The relative bias is the paper's table lookup: query (i1, j1) and key (i2, j2) get
+   table[[head, i1 - i2 + h, j1 - j2 + w]]. *)
 VerificationTest[
-  Dimensions @ CoAtNet`Private`relativeCoordinates[3, 4], {2, 12, 12}, TestID -> "relative-coordinates-shape"]
-
-VerificationTest[
-  Module[{r = CoAtNet`Private`relativeCoordinates[3, 4]},
-    {Max[Abs[r]] <= 1., r[[All, 5, 5]], r[[1]] == -Transpose[r[[1]]]}],
-  {True, {0., 0.}, True}, TestID -> "relative-coordinates-values"]
+  Function[{h, w},
+    Module[{bias, table, direct},
+      bias = NetInitialize @ CoAtNet`Private`relativeBias[3, {h, w}];
+      table = RandomReal[{-1, 1}, {3, 2 h - 1, 2 w - 1}];
+      bias = NetReplacePart[bias, {"table", "Array"} -> table];
+      direct = ArrayReshape[
+        Table[table[[k, i1 - i2 + h, j1 - j2 + w]], {k, 3}, {i1, h}, {j1, w}, {i2, h}, {j2, w}], {3, h w, h w}];
+      Max[Abs[Normal[bias[]] - direct]] < 10.^-6]
+  ] @@@ {{1, 1}, {2, 3}, {4, 4}},
+  {True, True, True}, TestID -> "relative-bias-is-table-lookup"]
 
 (* With zero queries, keys and bias, attention is uniform: each output is the mean value. *)
 VerificationTest[
@@ -133,12 +139,12 @@ VerificationTest[
 VerificationTest[
   Module[{net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]},
     {CoAtNetParameterCount[net], CoAtNetParameterCount[NetInitialize[net]]}],
-  {247273, 247273}, TestID -> "parameter-count-leaves-out-running-statistics"]
+  {246633, 246633}, TestID -> "parameter-count-leaves-out-running-statistics"]
 
-(* CoAtNet-Nano has one Transformer block in each of S3 and S4, so two fixed arrays. *)
+(* CoAtNet-Nano has one Transformer block in each of S3 and S4, each with two fixed selection arrays. *)
 VerificationTest[
-  Length @ CoAtNet`Private`fixedArrays[CoAtNet["CoAtNet-Nano", "InputSize" -> 64]],
-  2, TestID -> "fixed-arrays-are-found"]
+  Last /@ Keys @ CoAtNet`Private`fixedArrays[CoAtNet["CoAtNet-Nano", "InputSize" -> 64]],
+  {"rowSelect", "columnSelect", "rowSelect", "columnSelect"}, TestID -> "fixed-arrays-are-found"]
 
 (* --- training ------------------------------------------------------------------------ *)
 
@@ -155,17 +161,17 @@ VerificationTest[
      Count[MapThread[SameQ, {result["TrainedNet"][data[[All, 1]]], data[[All, 2]]}], True] >= 14}],
   {True, True}, TimeConstraint -> 600, TestID -> "nano-learns-a-simple-task"]
 
-(* The fixed relative-position arrays must not change during training. *)
+(* Training changes the bias table but not the fixed selection arrays. *)
 VerificationTest[
-  Module[{net, trained, before, after},
+  Module[{net, trained, part},
     SeedRandom[3];
     net = NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2];
     trained = CoAtNetTrain[net, Table[randomImage[{64, 64}] -> RandomInteger[{1, 2}], 8],
       MaxTrainingRounds -> 2, BatchSize -> 4, TargetDevice -> "CPU", TrainingProgressReporting -> None];
-    before = Normal @ NetExtract[net, {"stage3", 1, "attention", "relativePositions", "Array"}];
-    after = Normal @ NetExtract[trained, {"stage3", 1, "attention", "relativePositions", "Array"}];
-    before == after],
-  True, TimeConstraint -> 300, TestID -> "relative-positions-stay-fixed"]
+    part[n_, name_] := Normal @ NetExtract[n, {"stage3", 1, "attention", "bias", name, "Array"}];
+    {part[net, "rowSelect"] == part[trained, "rowSelect"], part[net, "columnSelect"] == part[trained, "columnSelect"],
+     part[net, "table"] != part[trained, "table"]}],
+  {True, True, True}, TimeConstraint -> 300, TestID -> "selection-fixed-table-learned"]
 
 (* The caller's own Method and a single learning rate multiplier are both accepted. *)
 VerificationTest[

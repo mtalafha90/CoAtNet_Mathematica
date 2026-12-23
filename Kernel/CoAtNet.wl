@@ -27,7 +27,7 @@ CoAtNetVariants::usage = "CoAtNetVariants[] lists the named variants.";
 
 CoAtNetTrain::usage =
   "CoAtNetTrain[net, data, opts] trains a CoAtNet network with NetTrain, keeping the fixed " <>
-  "relative-coordinate arrays fixed. Any NetTrain option may be given.";
+  "offset-selection arrays fixed. Any NetTrain option may be given.";
 
 CoAtNetFeatureExtractor::usage =
   "CoAtNetFeatureExtractor[net] gives the part of a trained CoAtNet classifier that outputs the pooled feature vector.";
@@ -66,8 +66,7 @@ $defaults = <|
   "Expansion" -> 4,                  (* MBConv inner width, times the block's output channels *)
   "SqueezeRatio" -> 0.25,            (* squeeze-and-excitation width, times the block's input channels *)
   "MLPRatio" -> 4,                   (* Transformer feed-forward width, times the channels *)
-  "Pooling" -> Mean,                 (* 2 x 2 pooling used when a stage halves the size *)
-  "RelativeBiasHidden" -> 64         (* width of the MLP that turns relative positions into attention bias *)
+  "Pooling" -> Mean                  (* 2 x 2 pooling used when a stage halves the size *)
 |>;
 
 CoAtNetVariants[] := Keys[$variants];
@@ -96,14 +95,10 @@ conv1x1[n_] := ConvolutionLayer[n, {1, 1}];
 
 halve[fn_] := PoolingLayer[{2, 2}, {2, 2}, "Function" -> fn];
 
-(* Relative position of every key from every query on an h x w grid, scaled to [-1, 1]:
-   an array {2, n, n} with n = h w (row offset, column offset). *)
-relativeCoordinates[h_Integer, w_Integer] := Module[{pos, d},
-  pos = Flatten[Table[{i, j}, {i, 0, h - 1}, {j, 0, w - 1}], 1];
-  d = Outer[Subtract, pos, pos, 1];                                   (* {n, n, 2} *)
-  d = Map[# / {Max[h - 1, 1], Max[w - 1, 1]} &, d, {2}];
-  N @ Transpose[d, {2, 3, 1}]                                         (* {2, n, n} *)
-];
+(* One-hot selection of offsets along one axis of length h: an array {2h - 1, h^2} whose
+   column (a - 1) h + b has a 1 in row a - b + h, the offset between positions a and b. *)
+offsetSelect[h_Integer] := Normal @ SparseArray[
+  Flatten @ Table[{a - b + h, (a - 1) h + b} -> 1., {a, h}, {b, h}], {2 h - 1, h^2}];
 
 (* ---------------------------------------------------------------------------------- *)
 (* Squeeze-and-excitation                                                                *)
@@ -202,14 +197,34 @@ attentionHead[d_Integer, n_Integer] := NetGraph[
   "Input" -> {3 d + n, n}
 ];
 
-(* Multi-head self-attention over the h x w positions of a {cin, h, w} tensor, with a
-   relative position bias. The bias of each head for each (query, key) pair comes from
-   a small MLP applied to their relative position; the MLP is shared by all pairs, so
-   the bias depends only on the offset (translation invariant), as in the paper.
-   The paper stores one number per offset in a table; building the same thing with
-   Wolfram layers would need a gather operation, so the MLP form (used by timm's
-   "rmlp" CoAtNet models) is used instead. *)
-relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer, hidden_Integer] := Module[
+(* The relative position bias of the paper (equation 3): each head learns one number for
+   each 2-D offset between a query and a key, a table {heads, 2h - 1, 2w - 1}, and the
+   bias of query (i1, j1) and key (i2, j2) is table[[head, i1 - i2 + h, j1 - j2 + w]].
+   Wolfram has no gather layer, so the lookup is done exactly as two products with fixed
+   one-hot arrays, first over rows and then over columns. The table starts at zero. *)
+relativeBias[heads_Integer, {h_Integer, w_Integer}] := NetGraph[
+  <|
+    "table" -> NetArrayLayer["Output" -> {heads, 2 h - 1, 2 w - 1}],                        (* learned *)
+    "rowSelect" -> NetArrayLayer["Array" -> offsetSelect[h], LearningRateMultipliers -> 0],     (* fixed *)
+    "columnSelect" -> NetArrayLayer["Array" -> offsetSelect[w], LearningRateMultipliers -> 0],  (* fixed *)
+    "swap1" -> TransposeLayer[2 <-> 3],                   (* {heads, 2w - 1, 2h - 1} *)
+    "rows" -> DotLayer[],                                 (* {heads, 2w - 1, h^2} *)
+    "swap2" -> TransposeLayer[2 <-> 3],                   (* {heads, h^2, 2w - 1} *)
+    "columns" -> DotLayer[],                              (* {heads, h^2, w^2} *)
+    "split" -> ReshapeLayer[{heads, h, h, w, w}],         (* head, i1, i2, j1, j2 *)
+    "order" -> TransposeLayer[{1, 2, 4, 3, 5}],           (* head, i1, j1, i2, j2 *)
+    "merge" -> ReshapeLayer[{heads, h w, h w}]            (* head, query, key *)
+  |>,
+  {
+    "table" -> "swap1",
+    {"swap1", "rowSelect"} -> "rows" -> "swap2",
+    {"swap2", "columnSelect"} -> "columns" -> "split" -> "order" -> "merge"
+  }
+];
+
+(* Multi-head self-attention over the h x w positions of a {cin, h, w} tensor, with the
+   relative position bias above. *)
+relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer] := Module[
   {n = h w, heads = cout / d},
   NetGraph[
     <|
@@ -217,8 +232,7 @@ relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer, 
       "queryHeads" -> ReshapeLayer[{heads, d, n}],
       "keyHeads" -> ReshapeLayer[{heads, d, n}],
       "valueHeads" -> ReshapeLayer[{heads, d, n}],
-      "relativePositions" -> NetArrayLayer["Array" -> relativeCoordinates[h, w], LearningRateMultipliers -> 0],   (* fixed, not learned *)
-      "bias" -> NetChain[{conv1x1[hidden], ElementwiseLayer[Ramp], conv1x1[heads]}],     (* {heads, n, n} *)
+      "bias" -> relativeBias[heads, {h, w}],                                             (* {heads, n, n} *)
       "stack" -> CatenateLayer[2],                                                       (* {heads, 3d + n, n} *)
       "heads" -> NetMapOperator[attentionHead[d, n]],                                    (* {heads, d, n} *)
       "merge" -> ReshapeLayer[{cout, h, w}],
@@ -228,7 +242,6 @@ relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer, 
       NetPort["Input"] -> "query" -> "queryHeads",
       NetPort["Input"] -> "key" -> "keyHeads",
       NetPort["Input"] -> "value" -> "valueHeads",
-      "relativePositions" -> "bias",
       {"queryHeads", "keyHeads", "valueHeads", "bias"} -> "stack" -> "heads" -> "merge" -> "output"
     },
     "Input" -> {cin, h, w}
@@ -244,7 +257,7 @@ transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_,
   {ho, wo} = If[downsample, {h, w} / 2, {h, w}];
   layers = <|
     "norm1" -> channelNorm[],
-    "attention" -> relativeAttention[cin, cout, {ho, wo}, d, cfg["RelativeBiasHidden"]],
+    "attention" -> relativeAttention[cin, cout, {ho, wo}, d],
     "add1" -> ThreadingLayer[Plus],
     "norm2" -> channelNorm[],
     "mlp" -> NetChain[{conv1x1[cout cfg["MLPRatio"]], gelu[], conv1x1[cout]}],
@@ -378,9 +391,10 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
 
 layerTable[net_] := Quiet @ Check[Information[net, "Layers"], NetInformation[net, "Layers"]];
 
-(* The relative-position arrays are fixed inputs to the bias MLP, not parameters. They are
-   the only NetArrayLayers in the network. *)
-fixedLayers[net_] := Select[layerTable[net], Head[#] === NetArrayLayer &];
+(* The one-hot offset-selection arrays of the relative bias are fixed, not parameters; the
+   bias table next to them is learned. *)
+fixedLayers[net_] := KeySelect[Select[layerTable[net], Head[#] === NetArrayLayer &],
+  MemberQ[{"rowSelect", "columnSelect"}, Last[#]] &];
 fixedArrays[net_] := Map[# -> 0 &, Keys[fixedLayers[net]]];
 
 Options[CoAtNetTrain] = {Method -> {"ADAM", "LearningRate" -> 0.001}};
@@ -414,7 +428,7 @@ CoAtNetFeatureExtractor[net_NetChain] := Quiet[NetChain[<|
   "head" -> NetTake[NetExtract[net, "head"], "pool"]
 |>], SoftmaxLayer::valwarn];
 
-(* Leaves out the fixed relative-position arrays and the batch-norm running statistics,
+(* Leaves out the fixed offset-selection arrays and the batch-norm running statistics,
    which are counted as arrays but not learned. *)
 CoAtNetParameterCount[net_] := Module[{all, fixed, running},
   all = Quiet @ Check[Information[net, "ArraysTotalElementCount"], NetInformation[net, "ArraysTotalElementCount"]];

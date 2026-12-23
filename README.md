@@ -33,7 +33,8 @@ or, without installing:
 Get["/path/to/CoAtNet_Mathematica/Kernel/CoAtNet.wl"]
 ```
 
-Mathematica 13.0 or later. A GPU makes training practical for the larger
+Tested with Wolfram Engine 15.0; `PacletInfo.wl` allows 13.0 or later, which has not been
+tested. A GPU makes training practical for the larger
 variants (`TargetDevice -> "GPU"`).
 
 ## Quick start
@@ -64,16 +65,18 @@ features[image]                         (* -> vector of length 768 for CoAtNet-0
 
 | Variant | Blocks L0-L4 | Channels D0-D4 | Parameters (224, 1,000 classes) |
 |---|---|---|---:|
-| CoAtNet-0 | 2, 2, 3, 5, 2 | 64, 96, 192, 384, 768 | about 24M |
-| CoAtNet-1 | 2, 2, 6, 14, 2 | 64, 96, 192, 384, 768 | about 42M |
-| CoAtNet-2 | 2, 2, 6, 14, 2 | 128, 128, 256, 512, 1024 | about 73M |
-| CoAtNet-3 | 2, 2, 6, 14, 2 | 192, 192, 384, 768, 1536 | about 164M |
-| CoAtNet-4 | 2, 2, 12, 28, 2 | 192, 192, 384, 768, 1536 | about 273M |
-| CoAtNet-Nano | 2, 1, 1, 1, 1 | 16, 16, 32, 64, 128 | about 0.4M (tests, quick trials) |
+| CoAtNet-0 | 2, 2, 3, 5, 2 | 64, 96, 192, 384, 768 | 24.4M |
+| CoAtNet-1 | 2, 2, 6, 14, 2 | 64, 96, 192, 384, 768 | 41.6M |
+| CoAtNet-2 | 2, 2, 6, 14, 2 | 128, 128, 256, 512, 1024 | 73.6M |
+| CoAtNet-3 | 2, 2, 6, 14, 2 | 192, 192, 384, 768, 1536 | 164.5M |
+| CoAtNet-4 | 2, 2, 12, 28, 2 | 192, 192, 384, 768, 1536 | 273.0M |
+| CoAtNet-Nano | 2, 1, 1, 1, 1 | 16, 16, 32, 64, 128 | 0.38M (tests, quick trials) |
 
 Block and channel counts are the paper's (Table 3). The paper prints 1026 for
-CoAtNet-2's last stage; 1024 is used. Counts for 0-2 were checked against the
-paper's 25M, 42M and 75M; 3 and 4 are estimates.
+CoAtNet-2's last stage; 1024 is used. The parameter counts are measured with
+`CoAtNetParameterCount`; the paper gives 25M, 42M, 75M, 168M and 275M. The paper
+does not describe every detail (for example of the classifier head), so the
+counts differ slightly.
 
 ## Functions
 
@@ -83,7 +86,7 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
 | `CoAtNet[config, opts]` | builds one from a configuration association |
 | `CoAtNetConfig["name", key -> value, ...]` | a variant's configuration, with changes |
 | `CoAtNetVariants[]` | the named variants |
-| `CoAtNetTrain[net, data, opts]` | `NetTrain` with sensible defaults (Adam, learning rate 0.001) that keeps the fixed relative-position arrays fixed; takes any `NetTrain` option or property |
+| `CoAtNetTrain[net, data, opts]` | `NetTrain` with sensible defaults (Adam, learning rate 0.001) that keeps the fixed offset-selection arrays fixed; takes any `NetTrain` option or property |
 | `CoAtNetFeatureExtractor[net]` | the network up to the pooled feature vector |
 | `CoAtNetParameterCount[net]` | the number of learnable numbers |
 
@@ -110,7 +113,6 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
 | `"SqueezeRatio"` | `0.25` | squeeze-and-excitation width, times the block's input channels |
 | `"MLPRatio"` | `4` | Transformer feed-forward width, times the channels |
 | `"Pooling"` | `Mean` | 2 x 2 pooling used when a stage halves the size (`Mean` or `Max`) |
-| `"RelativeBiasHidden"` | `64` | width of the MLP that turns relative positions into attention bias |
 
 ## How it is built
 
@@ -122,13 +124,13 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
   then `x <- x + MLP(norm(x))`. When the size halves, the normalised input is
   pooled before attention and the shortcut is pooled and projected, as in the
   paper's equation 5.
-* **Relative attention.** Every head adds a bias that depends only on the
-  offset between the query and key positions, so it is translation invariant, as
-  in the paper. The paper stores one number per offset in a table; building
-  that from Wolfram layers would need a gather operation, so here a small MLP
-  turns each offset into the bias (the approach timm's `coatnet_rmlp` models
-  use). The offsets are a fixed array inside the network, with a learning rate
-  multiplier of 0, so training does not change them.
+* **Relative attention**, as in the paper's equation 3: every head learns one
+  number for each 2-D offset between a query and a key, a table of size
+  `(2h - 1) x (2w - 1)`, and adds it to the attention score, so the bias is
+  translation invariant. Wolfram has no gather layer, so the lookup is done
+  exactly as two products with fixed one-hot arrays (rows, then columns). Those
+  selection arrays have a learning rate multiplier of 0; the table is learned and
+  starts at zero.
 * **The network is built for one input size**, because attention's bias
   depends on the number of positions. Build a new network for a new size.
 
@@ -138,14 +140,15 @@ paper's 25M, 42M and 75M; 3 and 4 are estimates.
 wolframscript -file Tests/RunTests.wls
 ```
 
-27 tests: configuration and error messages; the layer normalisation, the
-attention head (uniform attention with no signal, following a strong bias),
-block shapes; whole networks (probabilities, labels, multi-label, features,
+28 tests: configuration and error messages; the layer normalisation, the
+relative bias (an exact table lookup), the attention head (uniform attention
+with no signal, following a strong bias), block shapes; whole networks (probabilities, labels, multi-label, features,
 raw arrays, feature extractor); the CoAtNet-0 parameter count; and training
 CoAtNet-Nano on a simple two-class task, checking that the loss falls and that
-the fixed position arrays stay fixed and that your own training options are used.
+the bias table is learned while the selection arrays stay fixed, and that your own
+training options are used; the parameter count, and a quiet 32 x 32 network.
 
-**Status:** all 29 tests pass under Wolfram Engine 15.0. Earlier versions, from
+**Status:** all 28 tests pass under Wolfram Engine 15.0. Earlier versions, from
 13.0 onwards, have not been tested. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
