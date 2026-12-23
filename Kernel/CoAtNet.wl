@@ -350,22 +350,26 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
   cin = OptionValue["InputChannels"];
   classes = OptionValue["Classes"];
 
-  layers = <|"stem" -> stem[cin, channels[[1]], blocks[[1]], {h, w}]|>;
-  size = {h, w} / 2; prev = channels[[1]];
-  Do[
-    layers["stage" <> ToString[s]] = stage[layout[[s]], prev, channels[[s + 1]], blocks[[s + 1]], size, cfg];
-    size = size / 2; prev = channels[[s + 1]],
-    {s, 4}
-  ];
-  layers["head"] = head[prev, size, mode, classes, OptionValue["MultiLabel"], OptionValue["Dropout"]];
+  (* With "InputSize" -> 32, stage 4 has one position: its attention softmax is the constant 1
+     and attention passes the values through, which is correct. SoftmaxLayer warns about it. *)
+  Quiet[
+    layers = <|"stem" -> stem[cin, channels[[1]], blocks[[1]], {h, w}]|>;
+    size = {h, w} / 2; prev = channels[[1]];
+    Do[
+      layers["stage" <> ToString[s]] = stage[layout[[s]], prev, channels[[s + 1]], blocks[[s + 1]], size, cfg];
+      size = size / 2; prev = channels[[s + 1]],
+      {s, 4}
+    ];
+    layers["head"] = head[prev, size, mode, classes, OptionValue["MultiLabel"], OptionValue["Dropout"]];
 
-  encoder = Replace[OptionValue["Encoder"], Automatic :> imageEncoder[cin, {h, w}]];
-  decoder = If[mode === "Classifier" && ListQ[classes] && !TrueQ[OptionValue["MultiLabel"]],
-    NetDecoder[{"Class", classes}], Automatic];
-  If[decoder === Automatic,
-    NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}]],
-    NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}], "Output" -> decoder]
-  ]
+    encoder = Replace[OptionValue["Encoder"], Automatic :> imageEncoder[cin, {h, w}]];
+    decoder = If[mode === "Classifier" && ListQ[classes] && !TrueQ[OptionValue["MultiLabel"]],
+      NetDecoder[{"Class", classes}], Automatic];
+    If[decoder === Automatic,
+      NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}]],
+      NetChain[layers, "Input" -> Replace[encoder, None -> {cin, h, w}], "Output" -> decoder]
+    ]
+  , SoftmaxLayer::valwarn]
 ];
 
 (* ---------------------------------------------------------------------------------- *)
@@ -401,19 +405,24 @@ trainWith[net_, data_, prop_List, rules_List] := Module[{given, multipliers, arg
     If[MemberQ[Keys[given], Method], {}, {Method -> OptionValue[CoAtNetTrain, Method]}],
     If[multipliers === {}, {}, {LearningRateMultipliers -> multipliers}]
   ];
-  NetTrain[net, data, Sequence @@ arguments]
+  Quiet[NetTrain[net, data, Sequence @@ arguments], SoftmaxLayer::valwarn]   (* see CoAtNet *)
 ];
 
 (* Everything up to and including the head's pooling: image in, feature vector out. *)
-CoAtNetFeatureExtractor[net_NetChain] := NetChain[<|
+CoAtNetFeatureExtractor[net_NetChain] := Quiet[NetChain[<|
   "body" -> NetTake[net, "stage4"],
   "head" -> NetTake[NetExtract[net, "head"], "pool"]
-|>];
+|>], SoftmaxLayer::valwarn];
 
-CoAtNetParameterCount[net_] := Module[{all, fixed},
+(* Leaves out the fixed relative-position arrays and the batch-norm running statistics,
+   which are counted as arrays but not learned. *)
+CoAtNetParameterCount[net_] := Module[{all, fixed, running},
   all = Quiet @ Check[Information[net, "ArraysTotalElementCount"], NetInformation[net, "ArraysTotalElementCount"]];
   fixed = Total[Times @@ Dimensions[NetExtract[#, "Array"]] & /@ Values[fixedLayers[net]]];
-  all - fixed
+  (* A batch-norm layer has four arrays of equal length: two learned, two running. *)
+  running = Total[Quiet @ Check[Information[#, "ArraysTotalElementCount"], NetInformation[#, "ArraysTotalElementCount"]] / 2 & /@
+    Select[Values[layerTable[net]], Head[#] === BatchNormalizationLayer &]];
+  all - fixed - running
 ];
 
 End[];

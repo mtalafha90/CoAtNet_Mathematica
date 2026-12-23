@@ -6,7 +6,7 @@
 
 ## Details & Options
 
-- The fixed arrays that hold relative positions are not counted.
+- The fixed arrays that hold relative positions and the running statistics of batch normalisation layers are not counted, because they are not learned.
 - The count depends on the variant, the number of input channels and the number of classes.
 - For 3 input channels and 1,000 classes, the approximate counts are:
 
@@ -28,10 +28,7 @@ Needs["CoAtNet`"];
 CoAtNetParameterCount[NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]]]
 ```
 
-Expected: `247273`, or `248137` if Wolfram also counts the 864 running statistics
-of the batch normalisation layers. If it is the second, add this to the details:
-"The count includes the running statistics of batch normalisation layers, which
-are not learned."
+Expected: `247273`.
 
 ## Properties & Relations
 

@@ -117,11 +117,23 @@ VerificationTest[
     Dimensions @ CoAtNetFeatureExtractor[net][randomImage[{64, 64}]]],
   {128}, TestID -> "feature-extractor"]
 
-(* The paper gives 25M parameters for CoAtNet-0 at 224; this implementation counts about 24.4M
-   (plus batch-norm running statistics). *)
+(* The paper gives 25M parameters for CoAtNet-0 at 224; this implementation has about 24.4M. *)
 VerificationTest[
   23*^6 < CoAtNetParameterCount[NetInitialize @ CoAtNet["CoAtNet-0"]] < 27*^6,
   True, TestID -> "coatnet0-parameter-count"]
+
+(* At "InputSize" -> 32 stage 4 attends over one position; that is allowed without messages. *)
+VerificationTest[
+  Module[{net = CoAtNet["CoAtNet-Nano", "InputSize" -> 32, "InputChannels" -> 1, "Classes" -> 10]},
+    Head @ CoAtNetFeatureExtractor @ CoAtNetTrain[net, Table[RandomImage[1, {32, 32}] -> RandomInteger[{1, 10}], 8],
+      MaxTrainingRounds -> 1, BatchSize -> 4, TargetDevice -> "CPU", TrainingProgressReporting -> None]],
+  NetChain, {}, TimeConstraint -> 300, TestID -> "smallest-input-size-is-quiet"]
+
+(* Batch-norm running statistics are not counted, whether or not the net is initialised. *)
+VerificationTest[
+  Module[{net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]},
+    {CoAtNetParameterCount[net], CoAtNetParameterCount[NetInitialize[net]]}],
+  {247273, 247273}, TestID -> "parameter-count-leaves-out-running-statistics"]
 
 (* CoAtNet-Nano has one Transformer block in each of S3 and S4, so two fixed arrays. *)
 VerificationTest[
