@@ -12,7 +12,7 @@ net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"dark", "light"}]
 Print["learnable numbers: ", CoAtNetParameterCount[NetInitialize[net]]];
 
 trained = CoAtNetTrain[net, train, MaxTrainingRounds -> 20, BatchSize -> 8, TrainingProgressReporting -> None];
-accuracy = Mean @ Boole @ Thread[trained[test[[All, 1]]] == test[[All, 2]]];
+accuracy = Mean @ Boole @ MapThread[SameQ, {trained[test[[All, 1]]], test[[All, 2]]}];
 Print["test accuracy: ", accuracy];
 
 features = CoAtNetFeatureExtractor[trained];

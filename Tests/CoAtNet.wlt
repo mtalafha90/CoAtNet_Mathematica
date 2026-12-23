@@ -140,7 +140,7 @@ VerificationTest[
     result = CoAtNetTrain[net, data, All, MaxTrainingRounds -> 30, BatchSize -> 4, TargetDevice -> "CPU",
       TrainingProgressReporting -> None];
     {result["RoundLossList"][[-1]] < result["RoundLossList"][[1]],
-     Count[Thread[result["TrainedNet"][data[[All, 1]]] == data[[All, 2]]], True] >= 14}],
+     Count[MapThread[SameQ, {result["TrainedNet"][data[[All, 1]]], data[[All, 2]]}], True] >= 14}],
   {True, True}, TimeConstraint -> 600, TestID -> "nano-learns-a-simple-task"]
 
 (* The fixed relative-position arrays must not change during training. *)
