@@ -145,8 +145,9 @@ raw arrays, feature extractor); the CoAtNet-0 parameter count; and training
 CoAtNet-Nano on a simple two-class task, checking that the loss falls and that
 the fixed position arrays stay fixed and that your own training options are used.
 
-**Status: version 0.1.0 was written without access to a Wolfram kernel**, so
-the tests have not yet been run. Run them first and report any failure.
+**Status:** all 27 tests pass under Wolfram Engine 15.0. Earlier versions, from
+13.0 onwards, have not been tested. The training tests use only the small
+CoAtNet-Nano network on simple made-up images.
 
 ## Not included
 
