@@ -22,6 +22,7 @@ The networks start untrained. No pre-trained weights are included.
 ### Train and use a network
 
 - `CoAtNetTrain`: train a network with suitable default settings
+- `CoAtNetResize`: move a trained network to another input size
 - `CoAtNetFeatureExtractor`: turn a classifier into a feature extractor
 - `CoAtNetParameterCount`: count the parameters of a network
 

@@ -9,11 +9,19 @@
 
 - `CoAtNetTrain` calls `NetTrain`. The data and the property can take the forms that `NetTrain` accepts. The property can be `All`, a string or a list of strings.
 - Networks without weights are initialised automatically.
-- All options of `NetTrain` can be given, with one changed default:
+- All options of `NetTrain` can be given, with one changed default. There are also three options of its own:
 
 | | | |
 |---|---|---|
 | `Method` | `{"ADAM", "LearningRate" -> 0.001}` | training method |
+| `"LearningRateWarmup"` | `0` | fraction of the batches over which the learning rate rises linearly from near 0 |
+| `"LearningRateDecay"` | `None` | `None`, or `"Cosine"` to let the learning rate fall to 0 on a cosine curve after the warm-up |
+| `"LabelSmoothing"` | `0` | share of each target spread evenly over all classes |
+
+- The CoAtNet paper trains with a warm-up, a cosine decay and label smoothing of 0.1. For example: `"LearningRateWarmup" -> 0.05, "LearningRateDecay" -> "Cosine", "LabelSmoothing" -> 0.1`.
+- `"LearningRateWarmup"` and `"LearningRateDecay"` set the `"LearningRateSchedule"` of the method. They cannot be combined with a `Method` that has its own `"LearningRateSchedule"`.
+- With `"LabelSmoothing" -> eps`, the loss is the cross-entropy against a target with `1 - eps` on the true class plus `eps` spread evenly over all classes. It needs a network built with `"Output" -> "Classifier"` and `"MultiLabel" -> False`, and cannot be combined with `LossFunction`.
+- The paper also uses weight decay. `NetTrain` offers L2 regularisation instead, through the method: `Method -> {"ADAM", "LearningRate" -> 0.001, "L2Regularization" -> 0.0001}`.
 
 - The fixed arrays that select relative positions are never trained; the relative position bias tables are. Your own `LearningRateMultipliers` apply to the rest of the network.
 - For a network built with `"MultiLabel" -> True`, give each target as a list of 0s and 1s, with one number per class.
@@ -84,6 +92,39 @@ CoAtNetTrain[net, data, Method -> "SGD", MaxTrainingRounds -> 2, BatchSize -> 8,
 
 Expected: a trained `NetChain`.
 
+### LearningRateWarmup and LearningRateDecay
+
+Let the learning rate rise over the first 10% of the batches, then fall on a cosine curve:
+
+```wolfram
+Needs["CoAtNet`"];
+SeedRandom[1];
+make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
+data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
+net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"dark", "light"}];
+result = CoAtNetTrain[net, data, All, "LearningRateWarmup" -> 0.1, "LearningRateDecay" -> "Cosine",
+  MaxTrainingRounds -> 10, BatchSize -> 8, RandomSeeding -> 1];
+{result["InitialLearningRate"], result["FinalLearningRate"] < 0.0001}
+```
+
+Expected: `{0.001, True}`. The learning rate falls almost to 0 by the last batch.
+
+### LabelSmoothing
+
+With label smoothing the network is never pushed to be completely certain, so the loss stays above a floor. For two classes and 0.1 the floor is about 0.1985:
+
+```wolfram
+Needs["CoAtNet`"];
+SeedRandom[1];
+make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
+data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
+net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"dark", "light"}];
+result = CoAtNetTrain[net, data, All, "LabelSmoothing" -> 0.1, MaxTrainingRounds -> 15, BatchSize -> 8, RandomSeeding -> 1];
+{result["FinalRoundLoss"], result["TrainedNet"][make[0.2], "Probabilities"]}
+```
+
+Expected: a loss just above 0.1985, and a probability of about 0.95 for "dark".
+
 ### LearningRateMultipliers
 
 Keep the first two stages fixed and train the rest:
@@ -115,7 +156,7 @@ trained = CoAtNetTrain[net, train, MaxTrainingRounds -> 5, BatchSize -> 32, Rand
 N[Mean[Boole[MapThread[SameQ, {trained[Keys[test]], Values[test]}]]]]
 ```
 
-Expected: `0.898` under Wolfram Engine 15.0, far above the 0.1 that guessing would score. After 5 rounds on 2,000 images, about 90% of new digits are classified correctly.
+Expected: `0.87` under Wolfram Engine 15.0, far above the 0.1 that guessing would score. After 5 rounds on 2,000 images, about 87% of new digits are classified correctly.
 
 ## Possible Issues
 
@@ -134,4 +175,4 @@ Expected: a `NetTrainResultsObject`. With `All` after the options, the input is 
 
 ## See Also
 
-`CoAtNet`, `CoAtNetFeatureExtractor`, `NetTrain`, `LearningRateMultipliers`
+`CoAtNet`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetTrain`, `LearningRateMultipliers`
