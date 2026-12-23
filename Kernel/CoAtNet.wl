@@ -17,7 +17,7 @@ BeginPackage["CoAtNet`"];
 CoAtNet::usage =
   "CoAtNet[\"name\"] builds an uninitialised CoAtNet network for the named variant (see CoAtNetVariants[]).\n" <>
   "CoAtNet[config] builds one from a configuration association (see CoAtNetConfig).\n" <>
-  "Options: \"InputSize\", \"InputChannels\", \"Classes\", \"MultiLabel\", \"Encoder\", \"Output\", \"Dropout\".";
+  "Options: \"InputSize\", \"InputChannels\", \"Classes\", \"MultiLabel\", \"Encoder\", \"Output\", \"Dropout\", \"StochasticDepth\".";
 
 CoAtNetConfig::usage =
   "CoAtNetConfig[\"name\"] gives the configuration association of a named variant; " <>
@@ -45,6 +45,7 @@ CoAtNet::heads = "Stage `1` has `2` channels, which is not a multiple of the hea
 CoAtNet::layout = "\"Layout\" must be a list of four stage types, each \"C\" (MBConv) or \"T\" (Transformer); got `1`.";
 CoAtNet::config = "The configuration needs `1` block counts and channel counts (stem plus four stages); got `2` and `3`.";
 CoAtNet::output = "\"Output\" must be \"Classifier\", \"Logits\", \"Features\" or \"FeatureMap\"; got `1`.";
+CoAtNet::depth = "\"StochasticDepth\" must be a number from 0 to less than 1; got `1`.";
 
 CoAtNetTrain::warmup = "\"LearningRateWarmup\" must be a number from 0 to 1; got `1`.";
 CoAtNetTrain::decay = "\"LearningRateDecay\" must be None or \"Cosine\"; got `1`.";
@@ -117,6 +118,27 @@ halve[fn_] := PoolingLayer[{2, 2}, {2, 2}, "Function" -> fn];
 offsetSelect[h_Integer] := Normal @ SparseArray[
   Flatten @ Table[{a - b + h, (a - 1) h + b} -> 1., {a, h}, {b, h}], {2 h - 1, h^2}];
 
+(* Stochastic depth (Huang et al. 2016): in training, the residual branch of each image is
+   dropped with probability p and otherwise scaled by 1 / (1 - p); in evaluation it passes
+   unchanged. DropoutLayer does exactly that to a per-image 1, which then scales the branch. *)
+dropPath[p_, {c_Integer, h_Integer, w_Integer}] := NetGraph[
+  <|
+    "one" -> NetChain[{PartLayer[{1, 1, 1}], ElementwiseLayer[0 # + 1 &]}],   (* 1 for each image *)
+    "keep" -> DropoutLayer[p],
+    "spread" -> ReplicateLayer[{c, h, w}],
+    "scale" -> ThreadingLayer[Times]
+  |>,
+  {NetPort["Input"] -> "one" -> "keep" -> "spread", {NetPort["Input"], "spread"} -> "scale"},
+  "Input" -> {c, h, w}
+];
+
+(* Adds dropPath after the layer `from` when p > 0, and gives the name of the branch's end. *)
+SetAttributes[withDropPath, HoldFirst];
+withDropPath[{layers_, edges_}, from_String, name_String, p_, dims_] := If[p > 0,
+  layers[name] = dropPath[p, dims]; AppendTo[edges, from -> name]; name,
+  from
+];
+
 (* ---------------------------------------------------------------------------------- *)
 (* Squeeze-and-excitation                                                                *)
 (* ---------------------------------------------------------------------------------- *)
@@ -145,9 +167,9 @@ squeezeExcite[c_Integer, hidden_Integer, {h_Integer, w_Integer}] := NetGraph[
 (* Pre-norm inverted bottleneck:
      x -> BN -> 1x1 expand -> BN -> GELU -> 3x3 depthwise (stride) -> BN -> GELU -> SE -> 1x1 project
    plus a shortcut: the input itself, or (when the size halves or the width changes)
-   2 x 2 pooling and a 1x1 projection. *)
-mbconvBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, cfg_Association] := Module[
-  {mid, se, ho, wo, layers, edges},
+   2 x 2 pooling and a 1x1 projection. With drop > 0, stochastic depth drops the branch. *)
+mbconvBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, cfg_Association, drop_ : 0] := Module[
+  {mid, se, ho, wo, layers, edges, branch},
   mid = cout * cfg["Expansion"];
   se = Max[8, Round[cfg["SqueezeRatio"] cin]];
   {ho, wo} = {h, w} / stride;
@@ -164,17 +186,18 @@ mbconvBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, c
     "add" -> ThreadingLayer[Plus]
   |>;
   edges = {NetPort["Input"] -> "norm" -> "expand" -> "bn1" -> "act1" -> "depthwise" -> "bn2" -> "act2" -> "se" -> "project"};
+  branch = withDropPath[{layers, edges}, "project", "dropPath", drop, {cout, ho, wo}];
   Which[
     stride == 2,
       layers = Join[layers, <|"shortcutPool" -> halve[cfg["Pooling"]], "shortcutProject" -> conv1x1[cout]|>];
       AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
-      AppendTo[edges, {"project", "shortcutProject"} -> "add"],
+      AppendTo[edges, {branch, "shortcutProject"} -> "add"],
     cin =!= cout,
       layers = Join[layers, <|"shortcutProject" -> conv1x1[cout]|>];
       AppendTo[edges, NetPort["Input"] -> "shortcutProject"];
-      AppendTo[edges, {"project", "shortcutProject"} -> "add"],
+      AppendTo[edges, {branch, "shortcutProject"} -> "add"],
     True,
-      AppendTo[edges, {"project", NetPort["Input"]} -> "add"]
+      AppendTo[edges, {branch, NetPort["Input"]} -> "add"]
   ];
   NetGraph[layers, edges, "Input" -> {cin, h, w}]
 ];
@@ -268,9 +291,10 @@ relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer] 
 (* Pre-norm Transformer block:
      x <- shortcut(x) + attention(norm(x))       (pooled first when the size halves)
      x <- x + MLP(norm(x))
-   The shortcut is the input itself, or 2 x 2 pooling and a 1x1 projection. *)
-transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_, cfg_Association] := Module[
-  {ho, wo, d = cfg["HeadDimension"], layers, edges, attentionInput},
+   The shortcut is the input itself, or 2 x 2 pooling and a 1x1 projection. With drop > 0,
+   stochastic depth drops the attention and MLP branches, each on its own. *)
+transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_, cfg_Association, drop_ : 0] := Module[
+  {ho, wo, d = cfg["HeadDimension"], layers, edges, attention, mlp},
   {ho, wo} = If[downsample, {h, w} / 2, {h, w}];
   layers = <|
     "norm1" -> channelNorm[],
@@ -281,22 +305,24 @@ transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_,
     "add2" -> ThreadingLayer[Plus]
   |>;
   edges = {};
+  attention = withDropPath[{layers, edges}, "attention", "dropPath1", drop, {cout, ho, wo}];
+  mlp = withDropPath[{layers, edges}, "mlp", "dropPath2", drop, {cout, ho, wo}];
   If[downsample,
     layers = Join[layers, <|"attentionPool" -> halve[cfg["Pooling"]], "shortcutPool" -> halve[cfg["Pooling"]],
                             "shortcutProject" -> conv1x1[cout]|>];
     AppendTo[edges, NetPort["Input"] -> "norm1" -> "attentionPool" -> "attention"];
     AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
-    AppendTo[edges, {"attention", "shortcutProject"} -> "add1"],
+    AppendTo[edges, {attention, "shortcutProject"} -> "add1"],
     AppendTo[edges, NetPort["Input"] -> "norm1" -> "attention"];
     If[cin =!= cout,
       layers = Join[layers, <|"shortcutProject" -> conv1x1[cout]|>];
       AppendTo[edges, NetPort["Input"] -> "shortcutProject"];
-      AppendTo[edges, {"attention", "shortcutProject"} -> "add1"],
-      AppendTo[edges, {"attention", NetPort["Input"]} -> "add1"]
+      AppendTo[edges, {attention, "shortcutProject"} -> "add1"],
+      AppendTo[edges, {attention, NetPort["Input"]} -> "add1"]
     ]
   ];
   AppendTo[edges, "add1" -> "norm2" -> "mlp"];
-  AppendTo[edges, {"mlp", "add1"} -> "add2"];
+  AppendTo[edges, {mlp, "add1"} -> "add2"];
   NetGraph[layers, edges, "Input" -> {cin, h, w}]
 ];
 
@@ -313,13 +339,23 @@ stem[cin_Integer, c_Integer, count_Integer, {h_Integer, w_Integer}] := NetChain[
   "Input" -> {cin, h, w}
 ];
 
-(* One stage: the first block halves the size and changes the width. *)
-stage["C", cin_, cout_, blocks_, {h_, w_}, cfg_] := NetChain[
-  Table[If[b == 1, mbconvBlock[cin, cout, {h, w}, 2, cfg], mbconvBlock[cout, cout, {h, w} / 2, 1, cfg]], {b, blocks}]
-];
-stage["T", cin_, cout_, blocks_, {h_, w_}, cfg_] := NetChain[
-  Table[If[b == 1, transformerBlock[cin, cout, {h, w}, True, cfg], transformerBlock[cout, cout, {h, w} / 2, False, cfg]],
+(* One stage: the first block halves the size and changes the width. drops gives each
+   block's stochastic depth rate. *)
+stage["C", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := NetChain[
+  Table[If[b == 1, mbconvBlock[cin, cout, {h, w}, 2, cfg, drops[[b]]], mbconvBlock[cout, cout, {h, w} / 2, 1, cfg, drops[[b]]]],
     {b, blocks}]
+];
+stage["T", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := NetChain[
+  Table[If[b == 1, transformerBlock[cin, cout, {h, w}, True, cfg, drops[[b]]],
+    transformerBlock[cout, cout, {h, w} / 2, False, cfg, drops[[b]]]],
+    {b, blocks}]
+];
+
+(* Stochastic depth rates of the blocks of S1-S4, rising linearly from 0 at the first block
+   to `rate` at the last. *)
+dropRates[rate_, blocks_List] := Module[{n = Total[blocks], all},
+  all = If[n == 1, {rate}, N[rate Range[0, n - 1] / (n - 1)]];
+  TakeList[all, blocks]
 ];
 
 imageEncoder[channels_, {h_, w_}] := Which[
@@ -355,7 +391,8 @@ Options[CoAtNet] = {
   "MultiLabel" -> False,       (* True: one independent probability per class (sigmoid) *)
   "Encoder" -> Automatic,      (* Automatic: an image encoder for 1 or 3 channels; None: raw {C, H, W} arrays *)
   "Output" -> "Classifier",    (* "Classifier", "Logits", "Features" (pooled vector), "FeatureMap" *)
-  "Dropout" -> 0.              (* dropout before the classifier *)
+  "Dropout" -> 0.,             (* dropout before the classifier *)
+  "StochasticDepth" -> 0.      (* largest stochastic depth rate, reached by the last block; 0 = off *)
 };
 
 CoAtNet[name_String, opts : OptionsPattern[]] := With[{cfg = CoAtNetConfig[name]},
@@ -363,7 +400,7 @@ CoAtNet[name_String, opts : OptionsPattern[]] := With[{cfg = CoAtNetConfig[name]
 ];
 
 CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
-  {cfg, h, w, cin, blocks, channels, layout, bad, mode, classes, size, layers, prev, encoder, decoder},
+  {cfg, h, w, cin, blocks, channels, layout, bad, depth, drops, mode, classes, size, layers, prev, encoder, decoder},
   cfg = Join[$defaults, cfg0];
   {h, w} = Replace[OptionValue["InputSize"], n_Integer :> {n, n}];
   If[!(IntegerQ[h] && IntegerQ[w] && h > 0 && w > 0 && Mod[h, 32] == 0 && Mod[w, 32] == 0),
@@ -374,6 +411,8 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
   If[!(ListQ[layout] && Length[layout] == 4 && SubsetQ[{"C", "T"}, layout]),
     Message[CoAtNet::layout, layout]; Return[$Failed]];
   bad = SelectFirst[Range[4], layout[[#]] === "T" && !Divisible[channels[[# + 1]], cfg["HeadDimension"]] &, None];
+  depth = OptionValue["StochasticDepth"];
+  If[!(NumericQ[depth] && 0 <= depth < 1), Message[CoAtNet::depth, depth]; Return[$Failed]];
   If[bad =!= None, Message[CoAtNet::heads, bad, channels[[bad + 1]], cfg["HeadDimension"]]; Return[$Failed]];
   mode = OptionValue["Output"];
   If[!MemberQ[{"Classifier", "Logits", "Features", "FeatureMap"}, mode], Message[CoAtNet::output, mode]; Return[$Failed]];
@@ -385,8 +424,9 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
   Quiet[
     layers = <|"stem" -> stem[cin, channels[[1]], blocks[[1]], {h, w}]|>;
     size = {h, w} / 2; prev = channels[[1]];
+    drops = dropRates[depth, Rest[blocks]];
     Do[
-      layers["stage" <> ToString[s]] = stage[layout[[s]], prev, channels[[s + 1]], blocks[[s + 1]], size, cfg];
+      layers["stage" <> ToString[s]] = stage[layout[[s]], prev, channels[[s + 1]], blocks[[s + 1]], size, cfg, drops[[s]]];
       size = size / 2; prev = channels[[s + 1]],
       {s, 4}
     ];
