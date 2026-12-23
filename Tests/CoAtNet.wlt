@@ -180,3 +180,104 @@ VerificationTest[
       Method -> "SGD", LearningRateMultipliers -> 0.5, MaxTrainingRounds -> 1, BatchSize -> 4,
       TargetDevice -> "CPU", TrainingProgressReporting -> None]],
   NetChain, TimeConstraint -> 300, TestID -> "train-accepts-own-options"]
+
+(* --- training recipe ----------------------------------------------------------------- *)
+
+brightness[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
+
+(* Warm-up over the first quarter of 8 batches, then a cosine fall towards 0. *)
+VerificationTest[
+  Table[CoAtNet`Private`learningRateFactor[0.25, "Cosine"][b, 8], {b, 0, 7}],
+  N @ Join[{1/2, 1}, Table[(1 + Cos[Pi k / 6]) / 2, {k, 0, 5}]],
+  SameTest -> (Max[Abs[#1 - #2]] < 10.^-12 &), TestID -> "warmup-then-cosine"]
+
+VerificationTest[
+  Table[CoAtNet`Private`learningRateFactor[0, None][b, 8], {b, 0, 7}], ConstantArray[1., 8],
+  TestID -> "constant-learning-rate"]
+
+(* The schedule reaches NetTrain: the last batch's learning rate is far below the first. *)
+VerificationTest[
+  Module[{r},
+    SeedRandom[5];
+    r = CoAtNetTrain[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2],
+      Table[randomImage[{64, 64}] -> RandomInteger[{1, 2}], 16], All, MaxTrainingRounds -> 4, BatchSize -> 4,
+      "LearningRateWarmup" -> 0.25, "LearningRateDecay" -> "Cosine", TargetDevice -> "CPU", TrainingProgressReporting -> None];
+    {MemberQ[Keys @ Rest @ r["OptimizationMethod"], "LearningRateSchedule"], r["FinalLearningRate"] < 10.^-4}],
+  {True, True}, TimeConstraint -> 300, TestID -> "schedule-is-used"]
+
+(* With smoothing 0.1 and two classes, the lowest possible loss is
+   0.95 (-log 0.95) + 0.05 (-log 0.05), about 0.1985; without it, the loss falls towards 0. *)
+VerificationTest[
+  Module[{data, net, r},
+    SeedRandom[1];
+    data = Join[Table[brightness[0.2] -> "dark", 16], Table[brightness[0.7] -> "light", 16]];
+    net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"dark", "light"}];
+    r = CoAtNetTrain[net, data, All, MaxTrainingRounds -> 15, BatchSize -> 8, "LabelSmoothing" -> 0.1,
+      RandomSeeding -> 1, TargetDevice -> "CPU", TrainingProgressReporting -> None];
+    {0.198 < r["FinalRoundLoss"] < 0.25, r["TrainedNet"][{brightness[0.2], brightness[0.7]}]}],
+  {True, {"dark", "light"}}, TimeConstraint -> 300, TestID -> "label-smoothing-loss-floor"]
+
+VerificationTest[
+  Head @ CoAtNetTrain[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2],
+    Table[randomImage[{64, 64}] -> RandomInteger[{1, 2}], 8], "LabelSmoothing" -> 0.1,
+    MaxTrainingRounds -> 1, BatchSize -> 4, TargetDevice -> "CPU", TrainingProgressReporting -> None],
+  NetChain, TimeConstraint -> 300, TestID -> "label-smoothing-integer-classes"]
+
+VerificationTest[
+  Module[{net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2], data = {randomImage[{64, 64}] -> 1}},
+    {CoAtNetTrain[net, data, "LearningRateWarmup" -> 2],
+     CoAtNetTrain[net, data, "LearningRateDecay" -> "Linear"],
+     CoAtNetTrain[net, data, "LabelSmoothing" -> 1],
+     CoAtNetTrain[net, data, "LearningRateDecay" -> "Cosine", Method -> {"ADAM", "LearningRateSchedule" -> (1 &)}],
+     CoAtNetTrain[net, data, "LabelSmoothing" -> 0.1, LossFunction -> CrossEntropyLossLayer["Index"]],
+     CoAtNetTrain[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2, "MultiLabel" -> True], data,
+       "LabelSmoothing" -> 0.1]}],
+  ConstantArray[$Failed, 6],
+  {CoAtNetTrain::warmup, CoAtNetTrain::decay, CoAtNetTrain::smooth, CoAtNetTrain::schedule,
+   CoAtNetTrain::smoothloss, CoAtNetTrain::smoothnet},
+  TestID -> "recipe-option-errors"]
+
+(* --- resizing ------------------------------------------------------------------------ *)
+
+(* A table that is linear in the offsets stays exactly linear when resized. *)
+VerificationTest[
+  Module[{table, resized, expected},
+    table = Table[k + 0.5 (i - 4) - 0.25 (j - 4), {k, 2}, {i, 7}, {j, 7}];
+    resized = CoAtNet`Private`resizeTable[table, {2, 11, 5}];
+    expected = Table[k + 0.5 (1 + (i - 1) 6/10 - 4) - 0.25 (1 + (j - 1) 6/4 - 4), {k, 2}, {i, 11}, {j, 5}];
+    Max[Abs[resized - expected]] < 10.^-12],
+  True, TestID -> "resize-table-linear-exact"]
+
+(* The middle of a table (offset 0) keeps its value, at any new size. *)
+VerificationTest[
+  Module[{table = RandomReal[1, {3, 7, 9}], centre},
+    centre = table[[All, 4, 5]];
+    Max[Abs[{CoAtNet`Private`resizeTable[table, {3, 11, 3}][[All, 6, 2]] - centre,
+             CoAtNet`Private`resizeTable[table, {3, 1, 1}][[All, 1, 1]] - centre}]] < 10.^-12],
+  True, TestID -> "resize-table-keeps-centre"]
+
+VerificationTest[
+  Module[{net, same, x},
+    SeedRandom[2];
+    net = NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3];
+    same = CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
+    x = randomImage[{64, 64}];
+    Max[Abs[net[x] - same[x]]]],
+  0., TestID -> "resize-same-size-is-identical"]
+
+VerificationTest[
+  Module[{net, big},
+    net = NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"a", "b"}];
+    big = CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> {96, 128}, "Classes" -> {"a", "b"}]];
+    {MemberQ[{"a", "b"}, big[randomImage[{96, 128}]]],
+     Dimensions @ NetExtract[big, {"stage3", 1, "attention", "bias", "table", "Array"}],
+     Normal @ NetExtract[big, {"stage2", 1, "expand", "Weights"}] == Normal @ NetExtract[net, {"stage2", 1, "expand", "Weights"}]}],
+  {True, {2, 11, 15}, True}, TestID -> "resize-to-larger-rectangle"]
+
+VerificationTest[
+  Module[{net = NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2]},
+    {CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> 96, "Classes" -> 3]],
+     CoAtNetResize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64], CoAtNet["CoAtNet-Nano", "InputSize" -> 96]],
+     CoAtNetResize[net, CoAtNet["CoAtNet-0", "InputSize" -> 96, "Classes" -> 2]]}],
+  {$Failed, $Failed, $Failed}, {CoAtNetResize::shape, CoAtNetResize::init, CoAtNetResize::layers},
+  TestID -> "resize-errors"]

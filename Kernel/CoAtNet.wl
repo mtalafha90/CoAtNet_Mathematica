@@ -27,7 +27,12 @@ CoAtNetVariants::usage = "CoAtNetVariants[] lists the named variants.";
 
 CoAtNetTrain::usage =
   "CoAtNetTrain[net, data, opts] trains a CoAtNet network with NetTrain, keeping the fixed " <>
-  "offset-selection arrays fixed. Any NetTrain option may be given.";
+  "offset-selection arrays fixed. Any NetTrain option may be given, and also " <>
+  "\"LearningRateWarmup\", \"LearningRateDecay\" and \"LabelSmoothing\".";
+
+CoAtNetResize::usage =
+  "CoAtNetResize[net, template] gives template, a CoAtNet network built for another input size, " <>
+  "with the weights of net; the relative position bias tables are interpolated to the new size.";
 
 CoAtNetFeatureExtractor::usage =
   "CoAtNetFeatureExtractor[net] gives the part of a trained CoAtNet classifier that outputs the pooled feature vector.";
@@ -40,6 +45,17 @@ CoAtNet::heads = "Stage `1` has `2` channels, which is not a multiple of the hea
 CoAtNet::layout = "\"Layout\" must be a list of four stage types, each \"C\" (MBConv) or \"T\" (Transformer); got `1`.";
 CoAtNet::config = "The configuration needs `1` block counts and channel counts (stem plus four stages); got `2` and `3`.";
 CoAtNet::output = "\"Output\" must be \"Classifier\", \"Logits\", \"Features\" or \"FeatureMap\"; got `1`.";
+
+CoAtNetTrain::warmup = "\"LearningRateWarmup\" must be a number from 0 to 1; got `1`.";
+CoAtNetTrain::decay = "\"LearningRateDecay\" must be None or \"Cosine\"; got `1`.";
+CoAtNetTrain::schedule = "Give a learning rate schedule either in Method or with \"LearningRateWarmup\" and \"LearningRateDecay\", not both.";
+CoAtNetTrain::smooth = "\"LabelSmoothing\" must be a number from 0 to less than 1; got `1`.";
+CoAtNetTrain::smoothnet = "\"LabelSmoothing\" needs a single-label classifier, built with \"Output\" -> \"Classifier\" and \"MultiLabel\" -> False.";
+CoAtNetTrain::smoothloss = "\"LabelSmoothing\" cannot be combined with LossFunction.";
+
+CoAtNetResize::init = "The network to take the weights from must be initialised or trained.";
+CoAtNetResize::layers = "The two networks have different layers. Build the template with the same variant, configuration and options, changing only \"InputSize\".";
+CoAtNetResize::shape = "The array `1` has dimensions `2` in the network and `3` in the template. Build the template with the same variant, configuration and options, changing only \"InputSize\".";
 
 Begin["`Private`"];
 
@@ -81,11 +97,12 @@ CoAtNetConfig[name_String, changes___Rule] := If[
 (* Small pieces                                                                          *)
 (* ---------------------------------------------------------------------------------- *)
 
-(* GELU, tanh form (Hendrycks and Gimpel). *)
-gelu[] := ElementwiseLayer[0.5 # (1 + Tanh[0.7978845608028654 (# + 0.044715 #^3)]) &];
+(* GELU, exact (erf) form, as in the paper. The built-in layers are faster and use much less
+   GPU memory in training than the same functions written as formulas. *)
+gelu[] := ElementwiseLayer["GELU"];
 
-(* SiLU / swish, used inside squeeze-and-excitation. *)
-silu[] := ElementwiseLayer[# LogisticSigmoid[#] &];
+(* SiLU (swish), used inside squeeze-and-excitation. *)
+silu[] := ElementwiseLayer["Swish"];
 
 (* Layer normalisation over the channels of a {C, H, W} tensor: statistics over level 1
    (channels) at each position, one learned scale and bias per channel. *)
@@ -397,7 +414,33 @@ fixedLayers[net_] := KeySelect[Select[layerTable[net], Head[#] === NetArrayLayer
   MemberQ[{"rowSelect", "columnSelect"}, Last[#]] &];
 fixedArrays[net_] := Map[# -> 0 &, Keys[fixedLayers[net]]];
 
-Options[CoAtNetTrain] = {Method -> {"ADAM", "LearningRate" -> 0.001}};
+Options[CoAtNetTrain] = {
+  Method -> {"ADAM", "LearningRate" -> 0.001},
+  "LearningRateWarmup" -> 0,   (* fraction of the batches over which the learning rate rises linearly from near 0 *)
+  "LearningRateDecay" -> None, (* None, or "Cosine": after the warm-up, the learning rate falls to 0 on a cosine *)
+  "LabelSmoothing" -> 0        (* share of each target spread evenly over all the classes *)
+};
+$ownOptions = {"LearningRateWarmup", "LearningRateDecay", "LabelSmoothing"};
+
+(* The learning rate factor for batch b (counted from 0) of t batches. *)
+learningRateFactor[warmup_, decay_][b_, t_] := With[{w = Ceiling[warmup t]},
+  N @ If[b < w, (b + 1) / w, If[decay === "Cosine", (1 + Cos[Pi (b - w) / Max[t - w, 1]]) / 2, 1]]
+];
+
+(* Cross-entropy against targets smoothed towards the uniform distribution:
+     (1 - eps) (-log p[target]) + eps mean(-log p)
+   The target is a class label when the network has a class decoder, or else a class index. *)
+smoothedLoss[eps_, decoder_] := NetGraph[
+  <|
+    "hit" -> CrossEntropyLossLayer["Index"],
+    "spread" -> NetChain[{ElementwiseLayer[-Log[Max[#, 10.^-7]] &], AggregationLayer[Mean, 1]}],
+    "mix" -> With[{e = N[eps]}, ThreadingLayer[(1 - e) #1 + e #2 &]]
+  |>,
+  {{NetPort["Input"], NetPort["Target"]} -> "hit", NetPort["Input"] -> "spread", {"hit", "spread"} -> "mix"},
+  Sequence @@ If[Head[decoder] === NetDecoder, {"Target" -> NetEncoder[{"Class", NetExtract[decoder, "Labels"]}]}, {}]
+];
+
+singleLabelClassifierQ[net_] := Quiet[Head[NetExtract[net, {"head", "probabilities"}]] === SoftmaxLayer];
 
 CoAtNetTrain[net_, data_, opts : OptionsPattern[{CoAtNetTrain, NetTrain}]] :=
   trainWith[net, data, {}, {opts}];
@@ -407,19 +450,78 @@ CoAtNetTrain[net_, data_, prop : (All | _String | {__String}), opts : OptionsPat
   trainWith[net, data, {prop}, {opts}];
 
 (* The arguments are collected in one list first: Nothing only disappears inside lists. *)
-trainWith[net_, data_, prop_List, rules_List] := Module[{given, multipliers, arguments},
+trainWith[net_, data_, prop_List, rules_List] := Module[
+  {given, own, warmup, decay, eps, method, multipliers, arguments},
   given = Flatten[rules];
+  own = Association[Options[CoAtNetTrain], FilterRules[given, $ownOptions]];
+  {warmup, decay, eps} = Lookup[own, $ownOptions];
+  If[!(NumericQ[warmup] && 0 <= warmup <= 1), Message[CoAtNetTrain::warmup, warmup]; Return[$Failed]];
+  If[!MemberQ[{None, "Cosine"}, decay], Message[CoAtNetTrain::decay, decay]; Return[$Failed]];
+  If[!(NumericQ[eps] && 0 <= eps < 1), Message[CoAtNetTrain::smooth, eps]; Return[$Failed]];
+  given = FilterRules[given, Except[$ownOptions]];
+
+  method = Lookup[given, Method, OptionValue[CoAtNetTrain, Method]];
+  If[warmup > 0 || decay =!= None,
+    method = Replace[method, {Automatic -> {"ADAM"}, name_String :> {name}}];
+    If[!MemberQ[Keys[Rest[method]], "LearningRateSchedule"],
+      method = Append[method, "LearningRateSchedule" -> learningRateFactor[warmup, decay]],
+      Message[CoAtNetTrain::schedule]; Return[$Failed]]
+  ];
+  If[eps > 0,
+    If[MemberQ[Keys[given], LossFunction], Message[CoAtNetTrain::smoothloss]; Return[$Failed]];
+    If[!singleLabelClassifierQ[net], Message[CoAtNetTrain::smoothnet]; Return[$Failed]];
+    given = Append[given, LossFunction -> smoothedLoss[eps, NetExtract[net, "Output"]]]
+  ];
+
   (* NetTrain also accepts Automatic or one number for all layers. *)
   multipliers = Replace[Lookup[given, LearningRateMultipliers, Automatic],
     {Automatic -> {}, r : (_?NumericQ | None) :> {_ -> r}, r_Rule :> {r}}];
   multipliers = Join[fixedArrays[net], multipliers];   (* the first matching rule wins *)
   arguments = Join[
     prop,
-    FilterRules[given, Except[LearningRateMultipliers]],
-    If[MemberQ[Keys[given], Method], {}, {Method -> OptionValue[CoAtNetTrain, Method]}],
+    FilterRules[given, Except[LearningRateMultipliers | Method]],
+    {Method -> method},
     If[multipliers === {}, {}, {LearningRateMultipliers -> multipliers}]
   ];
   Quiet[NetTrain[net, data, Sequence @@ arguments], SoftmaxLayer::valwarn]   (* see CoAtNet *)
+];
+
+(* Resizing: the paper trains at one size and fine-tunes at a larger one, interpolating the
+   relative bias tables. All other arrays keep their shapes. *)
+
+arrayTable[net_] := Quiet @ Check[Information[net, "Arrays"], NetInformation[net, "Arrays"]];
+arrayDimensions[net_] := Quiet @ Check[Information[net, "ArraysDimensions"], NetInformation[net, "ArraysDimensions"]];
+
+(* A list of values at evenly spaced offsets, resampled to m values by cubic interpolation;
+   the first, middle and last values stay where they are. *)
+resizeAxis[v_List, m_Integer] := Module[{k = Length[v], f},
+  If[k == m, Return[v]];
+  If[k == 1, Return[ConstantArray[First[v], m]]];
+  f = ListInterpolation[v, {{1, k}}, InterpolationOrder -> Min[3, k - 1]];
+  If[m == 1, {f[(k + 1) / 2]}, Table[f[1 + (i - 1) (k - 1) / (m - 1)], {i, m}]]
+];
+
+(* A table {heads, 2h - 1, 2w - 1} resized to {heads, a, b}. *)
+resizeTable[table_, {_, a_, b_}] := Map[
+  Function[m, resizeAxis[#, b] & /@ Transpose[resizeAxis[#, a] & /@ Transpose[m]]],
+  table
+];
+
+CoAtNetResize[net_NetChain, template_NetChain] := Module[{arrays, dims, rules},
+  arrays = arrayTable[net];
+  If[!AssociationQ[arrays] || !AllTrue[Values[arrays], NumericArrayQ], Message[CoAtNetResize::init]; Return[$Failed]];
+  dims = arrayDimensions[template];
+  If[Sort[Keys[arrays]] =!= Sort[Keys[dims]], Message[CoAtNetResize::layers]; Return[$Failed]];
+  rules = KeyValueMap[
+    Function[{key, d},
+      Which[
+        MatchQ[key, {___, "rowSelect" | "columnSelect", "Array"}], Nothing,   (* the template has its own *)
+        MatchQ[key, {___, "table", "Array"}], key -> resizeTable[Normal[arrays[key]], d],
+        Dimensions[arrays[key]] === d, key -> arrays[key],
+        True, Message[CoAtNetResize::shape, key, Dimensions[arrays[key]], d]; Return[$Failed, Module]
+      ]],
+    dims];
+  Quiet[NetReplacePart[template, rules], SoftmaxLayer::valwarn]   (* see CoAtNet *)
 ];
 
 (* Everything up to and including the head's pooling: image in, feature vector out. *)

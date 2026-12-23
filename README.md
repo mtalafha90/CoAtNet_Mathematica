@@ -35,7 +35,10 @@ Get["/path/to/CoAtNet_Mathematica/Kernel/CoAtNet.wl"]
 
 Tested with Wolfram Engine 15.0; `PacletInfo.wl` allows 13.0 or later, which has not been
 tested. A GPU makes training practical for the larger
-variants (`TargetDevice -> "GPU"`).
+variants (`TargetDevice -> "GPU"`). On a 16 GB GPU, CoAtNet-0 trains with a
+batch size of 16 at 224 x 224 (about 30 ms per image) and 8 at 384 x 384 (about
+90 ms per image); give evaluation a batch size too, e.g. `net[images,
+TargetDevice -> "GPU", BatchSize -> 8]`.
 
 ## Quick start
 
@@ -59,6 +62,11 @@ net = NetInitialize[net]; net[RandomReal[1, {5, 224, 224}]]
 (* a feature vector per image, for use in another model *)
 features = CoAtNetFeatureExtractor[trained];
 features[image]                         (* -> vector of length 768 for CoAtNet-0 *)
+
+(* the paper's recipe: warm-up, cosine decay, label smoothing; then fine-tune at 384 *)
+trained = CoAtNetTrain[net, trainingData, "LearningRateWarmup" -> 0.05,
+  "LearningRateDecay" -> "Cosine", "LabelSmoothing" -> 0.1, TargetDevice -> "GPU"];
+net384 = CoAtNetResize[trained, CoAtNet["CoAtNet-0", "InputSize" -> 384, "Classes" -> {"cat", "dog", "owl"}]];
 ```
 
 ## Variants
@@ -87,6 +95,7 @@ counts differ slightly.
 | `CoAtNetConfig["name", key -> value, ...]` | a variant's configuration, with changes |
 | `CoAtNetVariants[]` | the named variants |
 | `CoAtNetTrain[net, data, opts]` | `NetTrain` with sensible defaults (Adam, learning rate 0.001) that keeps the fixed offset-selection arrays fixed; takes any `NetTrain` option or property |
+| `CoAtNetResize[net, template]` | `template` (the same network built for another input size) with the weights of `net`; bias tables interpolated |
 | `CoAtNetFeatureExtractor[net]` | the network up to the pooled feature vector |
 | `CoAtNetParameterCount[net]` | the number of learnable numbers |
 
@@ -101,6 +110,21 @@ counts differ slightly.
 | `"Encoder"` | `Automatic` | an image encoder for 1 or 3 channels; `None` for raw `{C, H, W}` arrays |
 | `"Output"` | `"Classifier"` | `"Classifier"`, `"Logits"`, `"Features"` (pooled vector) or `"FeatureMap"` |
 | `"Dropout"` | `0.` | dropout before the classifier |
+
+### Options of `CoAtNetTrain`
+
+Every `NetTrain` option, with `Method -> {"ADAM", "LearningRate" -> 0.001}` by
+default, and:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `"LearningRateWarmup"` | `0` | fraction of the batches over which the learning rate rises linearly |
+| `"LearningRateDecay"` | `None` | `"Cosine"`: after the warm-up, the learning rate falls to 0 on a cosine |
+| `"LabelSmoothing"` | `0` | share of each target spread evenly over all classes (single-label classifiers) |
+
+The paper uses a warm-up, cosine decay, label smoothing of 0.1 and weight decay.
+`NetTrain` has no decoupled weight decay; `"L2Regularization"` in the method is
+the nearest option.
 
 ### Configuration keys
 
@@ -131,8 +155,12 @@ counts differ slightly.
   exactly as two products with fixed one-hot arrays (rows, then columns). Those
   selection arrays have a learning rate multiplier of 0; the table is learned and
   starts at zero.
-* **The network is built for one input size**, because attention's bias
-  depends on the number of positions. Build a new network for a new size.
+* **The network is built for one input size**, because the bias tables
+  depend on the number of positions. To move a trained network to another
+  size, build the same network for that size and use `CoAtNetResize`: it
+  copies every weight and resizes each bias table by cubic interpolation,
+  keeping offset 0 in the middle, as the paper does when it fine-tunes at
+  384 x 384 after training at 224 x 224.
 
 ## Tests
 
@@ -140,15 +168,19 @@ counts differ slightly.
 wolframscript -file Tests/RunTests.wls
 ```
 
-28 tests: configuration and error messages; the layer normalisation, the
+39 tests: configuration and error messages; the layer normalisation, the
 relative bias (an exact table lookup), the attention head (uniform attention
-with no signal, following a strong bias), block shapes; whole networks (probabilities, labels, multi-label, features,
-raw arrays, feature extractor); the CoAtNet-0 parameter count; and training
-CoAtNet-Nano on a simple two-class task, checking that the loss falls and that
-the bias table is learned while the selection arrays stay fixed, and that your own
-training options are used; the parameter count, and a quiet 32 x 32 network.
+with no signal, following a strong bias), block shapes; whole networks
+(probabilities, labels, multi-label, features, raw arrays, feature extractor);
+parameter counts; a quiet 32 x 32 network; training CoAtNet-Nano on a simple
+two-class task, checking that the loss falls, that the bias table is learned
+while the selection arrays stay fixed, and that your own training options are
+used; the warm-up and cosine schedule, and that NetTrain uses it; label
+smoothing (the loss stops at its theoretical floor); and resizing (identical at
+the same size, exact for linear tables, the centre kept, weights copied, and
+error messages).
 
-**Status:** all 28 tests pass under Wolfram Engine 15.0. Earlier versions, from
+**Status:** all 39 tests pass under Wolfram Engine 15.0. Earlier versions, from
 13.0 onwards, have not been tested. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
@@ -156,7 +188,7 @@ CoAtNet-Nano network on simple made-up images.
 
 * **Trained weights.** Networks start from random values. Train on your data,
   or pre-train on a large image set first.
-* Stochastic depth, mixed precision options and model-specific data
+* Stochastic depth, decoupled weight decay, mixed precision options and data
   augmentation: use `NetTrain`'s own options and your own image pipeline.
 
 ## Licence
