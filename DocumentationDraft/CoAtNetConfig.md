@@ -1,0 +1,85 @@
+# CoAtNetConfig
+
+## Usage
+
+- `CoAtNetConfig["name"]` gives the configuration association of the named variant.
+- `CoAtNetConfig["name", key1 -> value1, key2 -> value2, ...]` gives the configuration with the given values changed.
+
+## Details & Options
+
+- Pass the result to `CoAtNet` to build the network.
+- `CoAtNetVariants[]` lists the available names.
+- A configuration has the following keys:
+
+| | | |
+|---|---|---|
+| `"Name"` | set by the variant | name of the variant |
+| `"Blocks"` | set by the variant | number of convolutions in the stem, then blocks in each of the four stages |
+| `"Channels"` | set by the variant | number of channels in the stem and each of the four stages |
+| `"Layout"` | `{"C", "C", "T", "T"}` | type of each stage: `"C"` for MBConv, `"T"` for Transformer |
+| `"HeadDimension"` | `32` | channels per attention head |
+| `"Expansion"` | `4` | inner width of an MBConv block, relative to its output channels |
+| `"SqueezeRatio"` | `0.25` | squeeze-and-excitation width, relative to the block's input channels |
+| `"MLPRatio"` | `4` | width of the feed-forward part of a Transformer block, relative to its channels |
+| `"Pooling"` | `Mean` | pooling used when a stage halves the size, `Mean` or `Max` |
+| `"RelativeBiasHidden"` | `64` | width of the small network that turns relative positions into attention bias |
+
+- Block and channel counts for CoAtNet-0 to CoAtNet-4 follow Table 3 of the CoAtNet paper. The paper prints 1026 channels for the last stage of CoAtNet-2; this paclet uses 1024.
+
+## Basic Examples
+
+Get the configuration of a variant:
+
+```wolfram
+Needs["CoAtNet`"];
+CoAtNetConfig["CoAtNet-0"]
+```
+
+Expected: an association with the keys listed above.
+
+Change one value:
+
+```wolfram
+Needs["CoAtNet`"];
+CoAtNetConfig["CoAtNet-0", "HeadDimension" -> 64]["HeadDimension"]
+```
+
+Expected: `64`.
+
+## Scope
+
+Build a network that uses maximum pooling:
+
+```wolfram
+Needs["CoAtNet`"];
+CoAtNet[CoAtNetConfig["CoAtNet-Nano", "Pooling" -> Max], "InputSize" -> 64, "Classes" -> 3]
+```
+
+Expected: an uninitialised `NetChain`.
+
+## Properties & Relations
+
+Compare the number of blocks in every variant:
+
+```wolfram
+Needs["CoAtNet`"];
+AssociationMap[CoAtNetConfig[#]["Blocks"] &, CoAtNetVariants[]]
+```
+
+Expected: an association from each name to a list of five numbers.
+
+## Possible Issues
+
+An unknown name gives a message that lists the known names:
+
+```wolfram
+(* gives a message *)
+Needs["CoAtNet`"];
+CoAtNetConfig["CoAtNet-9"]
+```
+
+Expected: the message `CoAtNet::variant` and `$Failed`.
+
+## See Also
+
+`CoAtNet`, `CoAtNetVariants`, `CoAtNetParameterCount`

@@ -1,0 +1,37 @@
+# CoAtNet: Convolution and Attention Networks for Images
+
+## Abstract
+
+CoAtNet networks combine two ways of reading an image. The first stages use
+convolution, which is good at local detail. The later stages use attention,
+which relates distant parts of the image to each other. This paclet builds
+CoAtNet networks from standard Wolfram neural network layers. You can use them
+to classify images, to detect several findings in one image, or to turn images
+into feature vectors for other models.
+
+The networks start untrained. No pre-trained weights are included.
+
+## Functions
+
+### Build a network
+
+- `CoAtNet`: build a network from a named variant or a configuration
+- `CoAtNetVariants`: list the named variants
+- `CoAtNetConfig`: get a variant's configuration, with optional changes
+
+### Train and use a network
+
+- `CoAtNetTrain`: train a network with suitable default settings
+- `CoAtNetFeatureExtractor`: turn a classifier into a feature extractor
+- `CoAtNetParameterCount`: count the parameters of a network
+
+## Related guides
+
+- Neural Networks
+- Machine Learning
+- Image Processing & Analysis
+
+## Reference
+
+Z. Dai, H. Liu, Q. V. Le and M. Tan, "CoAtNet: Marrying Convolution and
+Attention for All Data Sizes", NeurIPS 2021, <https://arxiv.org/abs/2106.04803>
