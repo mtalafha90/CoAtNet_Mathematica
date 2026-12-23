@@ -12,7 +12,7 @@
 - The network has a stem, four stages and a head, named `"stem"`, `"stage1"` to `"stage4"` and `"head"`. The stem and each stage halve the height and width.
 - In the named variants, stages 1 and 2 use convolution (MBConv blocks) and stages 3 and 4 use attention (Transformer blocks).
 - The height and width must be multiples of 32.
-- A network works for one input size only. Build a new network for a different size.
+- A network works for one input size only. Build a new network for a different size, and use `CoAtNetResize` to move trained weights to it.
 - With an image encoder, images are resized to the input size automatically.
 - Arrays are given in the order {channels, height, width}.
 - The following options can be given:
@@ -26,6 +26,7 @@
 | `"Encoder"` | `Automatic` | how the input is converted to an array |
 | `"Output"` | `"Classifier"` | what the network returns |
 | `"Dropout"` | `0.` | dropout probability before the final classification layer |
+| `"StochasticDepth"` | `0.` | largest stochastic depth rate, reached by the last block |
 
 - With `"Encoder" -> Automatic`, 3 channels take a colour image, 1 channel takes a greyscale image, and any other number takes an array. `"Encoder" -> None` always takes an array.
 - Possible settings for `"Output"` are:
@@ -37,6 +38,7 @@
 | `"Features"` | one feature vector per image |
 | `"FeatureMap"` | an array of features at each position, {channels, height/32, width/32} |
 
+- With `"StochasticDepth" -> p`, each block's residual branch is dropped at random for some images during training, and otherwise scaled up to make up for it. The rate rises linearly from 0 at the first block of stage 1 to `p` at the last block of stage 4; Transformer blocks drop their attention and feed-forward branches separately. In evaluation nothing is dropped. The CoAtNet paper trains with stochastic depth, with higher rates for larger variants.
 - With `"MultiLabel" -> True`, the network returns a list of probabilities in the order of the classes, even if `"Classes"` is a list of labels.
 
 ## Basic Examples
@@ -184,6 +186,29 @@ NetExtract[net, {"head", "dropout"}]
 
 Expected: a `DropoutLayer` with probability 0.2.
 
+### "StochasticDepth"
+
+Drop residual branches at random during training, with rates rising to 0.3 at the last block:
+
+```wolfram
+Needs["CoAtNet`"];
+net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "StochasticDepth" -> 0.3];
+KeyValueMap[#1 -> NetExtract[#2, "DropoutProbability"] &, Select[Information[net, "Layers"], Head[#] === DropoutLayer &]]
+```
+
+Expected: rates 0.1 in stage 2, 0.2 in stage 3 and 0.3 in stage 4, with one entry for the MBConv block and two (attention and feed-forward) for each Transformer block. The block of stage 1 has rate 0, so it has no entry.
+
+Only training is random; evaluation gives the same result every time:
+
+```wolfram
+Needs["CoAtNet`"];
+net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "StochasticDepth" -> 0.5]];
+image = RandomImage[1, {64, 64}, ColorSpace -> "RGB"];
+{net[image] == net[image], Length[Union[Round[net[ConstantArray[image, 10], NetEvaluationMode -> "Train", RandomSeeding -> 1], 10.^-5]]] > 1}
+```
+
+Expected: `{True, True}`.
+
 ## Possible Issues
 
 The height and width must be multiples of 32:
@@ -208,4 +233,4 @@ Expected: the message `CoAtNet::heads` and `$Failed`.
 
 ## See Also
 
-`CoAtNetConfig`, `CoAtNetVariants`, `CoAtNetTrain`, `CoAtNetFeatureExtractor`, `NetChain`, `NetInitialize`, `NetModel`
+`CoAtNetConfig`, `CoAtNetVariants`, `CoAtNetTrain`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetChain`, `NetInitialize`, `NetModel`

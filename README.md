@@ -110,6 +110,7 @@ counts differ slightly.
 | `"Encoder"` | `Automatic` | an image encoder for 1 or 3 channels; `None` for raw `{C, H, W}` arrays |
 | `"Output"` | `"Classifier"` | `"Classifier"`, `"Logits"`, `"Features"` (pooled vector) or `"FeatureMap"` |
 | `"Dropout"` | `0.` | dropout before the classifier |
+| `"StochasticDepth"` | `0.` | largest stochastic depth rate, reached by the last block; rates rise linearly from 0 |
 
 ### Options of `CoAtNetTrain`
 
@@ -155,6 +156,13 @@ the nearest option.
   exactly as two products with fixed one-hot arrays (rows, then columns). Those
   selection arrays have a learning rate multiplier of 0; the table is learned and
   starts at zero.
+* **Stochastic depth** (`"StochasticDepth" -> p`): in training, each block's
+  residual branch is dropped for a random share of the images and otherwise
+  scaled by `1 / (1 - rate)`; in evaluation nothing changes. The rate rises
+  linearly from 0 at the first block of S1 to `p` at the last block of S4.
+  Transformer blocks drop the attention and feed-forward branches separately.
+  Wolfram has no such layer, so a `DropoutLayer` applied to one number per
+  image scales the branch. On the GPU it costs about 9% in training speed.
 * **The network is built for one input size**, because the bias tables
   depend on the number of positions. To move a trained network to another
   size, build the same network for that size and use `CoAtNetResize`: it
@@ -168,7 +176,7 @@ the nearest option.
 wolframscript -file Tests/RunTests.wls
 ```
 
-39 tests: configuration and error messages; the layer normalisation, the
+45 tests: configuration and error messages; the layer normalisation, the
 relative bias (an exact table lookup), the attention head (uniform attention
 with no signal, following a strong bias), block shapes; whole networks
 (probabilities, labels, multi-label, features, raw arrays, feature extractor);
@@ -176,11 +184,13 @@ parameter counts; a quiet 32 x 32 network; training CoAtNet-Nano on a simple
 two-class task, checking that the loss falls, that the bias table is learned
 while the selection arrays stay fixed, and that your own training options are
 used; the warm-up and cosine schedule, and that NetTrain uses it; label
-smoothing (the loss stops at its theoretical floor); and resizing (identical at
+smoothing (the loss stops at its theoretical floor); resizing (identical at
 the same size, exact for linear tables, the centre kept, weights copied, and
-error messages).
+error messages); and stochastic depth (whole images dropped or scaled in
+training, unchanged in evaluation, rates rising linearly, layer counts,
+training, and the range check).
 
-**Status:** all 39 tests pass under Wolfram Engine 15.0. Earlier versions, from
+**Status:** all 45 tests pass under Wolfram Engine 15.0. Earlier versions, from
 13.0 onwards, have not been tested. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
@@ -188,7 +198,7 @@ CoAtNet-Nano network on simple made-up images.
 
 * **Trained weights.** Networks start from random values. Train on your data,
   or pre-train on a large image set first.
-* Stochastic depth, decoupled weight decay, mixed precision options and data
+* Decoupled weight decay, mixed precision options and data
   augmentation: use `NetTrain`'s own options and your own image pipeline.
 
 ## Licence

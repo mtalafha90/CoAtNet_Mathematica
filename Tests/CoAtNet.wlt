@@ -281,3 +281,52 @@ VerificationTest[
      CoAtNetResize[net, CoAtNet["CoAtNet-0", "InputSize" -> 96, "Classes" -> 2]]}],
   {$Failed, $Failed, $Failed}, {CoAtNetResize::shape, CoAtNetResize::init, CoAtNetResize::layers},
   TestID -> "resize-errors"]
+
+(* --- stochastic depth ---------------------------------------------------------------- *)
+
+(* In training each image's branch is dropped (0) or kept and scaled by 1 / (1 - p);
+   in evaluation it passes unchanged. *)
+VerificationTest[
+  Module[{layer = NetInitialize @ CoAtNet`Private`dropPath[0.25, {3, 2, 2}], x, train, patterns},
+    x = RandomReal[{0.5, 1}, {400, 3, 2, 2}];
+    train = Normal @ layer[x, NetEvaluationMode -> "Train", RandomSeeding -> 1];
+    patterns = Union /@ Round[Flatten /@ (train / x), 10.^-4];
+    {Max[Abs[Normal[layer[x]] - x] / x] < 10.^-6,
+     AllTrue[patterns, Length[#] == 1 && (Abs[First[#]] < 10.^-4 || Abs[First[#] - 4/3] < 10.^-4) &],
+     0.15 < Count[patterns, {0.}] / 400. < 0.35}],
+  {True, True, True}, TestID -> "drop-path-per-image"]
+
+(* The rates rise linearly over the blocks of S1-S4: 0 (no layer), 0.1, 0.2, 0.3 for Nano;
+   Transformer blocks drop the attention and the MLP branch. *)
+VerificationTest[
+  KeyValueMap[{#1, NetExtract[#2, "DropoutProbability"]} &,
+    Select[Information[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "StochasticDepth" -> 0.3], "Layers"],
+      Head[#] === DropoutLayer &]],
+  {{{"stage2", 1, "dropPath", "keep"}, 0.1}, {{"stage3", 1, "dropPath1", "keep"}, 0.2},
+   {{"stage3", 1, "dropPath2", "keep"}, 0.2}, {{"stage4", 1, "dropPath1", "keep"}, 0.3},
+   {{"stage4", 1, "dropPath2", "keep"}, 0.3}},
+  SameTest -> (#1[[All, 1]] === #2[[All, 1]] && Max[Abs[#1[[All, 2]] - #2[[All, 2]]]] < 10.^-12 &),
+  TestID -> "drop-rates-rise-linearly"]
+
+(* CoAtNet-0: 2 + 3 MBConv blocks with one branch each, 5 + 2 Transformer blocks with two,
+   less the first block, whose rate is 0. Without the option nothing is added. *)
+VerificationTest[
+  {Count[Information[CoAtNet["CoAtNet-0", "StochasticDepth" -> 0.2], "Layers"], _DropoutLayer],
+   Count[Information[CoAtNet["CoAtNet-0"], "Layers"], _DropoutLayer]},
+  {18, 0}, TestID -> "drop-path-count"]
+
+VerificationTest[
+  Module[{net = NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "StochasticDepth" -> 0.5], image, train},
+    image = randomImage[{64, 64}];
+    train = net[ConstantArray[image, 20], NetEvaluationMode -> "Train", RandomSeeding -> 1];
+    {net[image] == net[image], Length[Union[Round[train, 10.^-5]]] > 1}],
+  {True, True}, TestID -> "stochastic-depth-only-in-training"]
+
+VerificationTest[
+  Head @ CoAtNetTrain[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 2, "StochasticDepth" -> 0.2],
+    Table[randomImage[{64, 64}] -> RandomInteger[{1, 2}], 8], MaxTrainingRounds -> 1, BatchSize -> 4,
+    TargetDevice -> "CPU", TrainingProgressReporting -> None],
+  NetChain, TimeConstraint -> 300, TestID -> "stochastic-depth-trains"]
+
+VerificationTest[
+  CoAtNet["CoAtNet-Nano", "StochasticDepth" -> 1], $Failed, {CoAtNet::depth}, TestID -> "stochastic-depth-range"]

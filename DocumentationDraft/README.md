@@ -17,7 +17,7 @@ documentation, and they are not part of the built paclet.
 
 ## Check the examples first
 
-All 40 examples, including the MNIST one that needs a download, run without
+All 42 examples, including the MNIST one that needs a download, run without
 problems under Wolfram Engine 15.0, and their results match the "Expected" lines.
 
 From the repository root:
