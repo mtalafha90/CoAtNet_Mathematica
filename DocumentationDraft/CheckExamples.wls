@@ -11,7 +11,7 @@ $problems = 0;
 runExample[code_String] := Module[{expectMessage, messages = False, result},
   If[StringContainsQ[code, "needs a download"] && !$all, Print["  skipped (needs a download)"]; Return[Null]];
   expectMessage = StringContainsQ[code, "gives a message"];
-  result = Block[{$Context = "Example`", $ContextPath = {"System`", "CoAtNet`"}},
+  result = Block[{$Context = "Example`", $ContextPath = {"System`", "MohammedTalafha1`CoAtNet`"}},
     Quiet[Remove["Example`*"], Remove::rmnsm];
     Check[ToExpression[code], messages = True; $Failed]];
   If[messages =!= expectMessage,

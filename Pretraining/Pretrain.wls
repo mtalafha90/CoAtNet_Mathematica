@@ -120,7 +120,7 @@ startFrom[new_, from_] := Module[{source, count, resized, arrays},
   count = Length @ Normal @ NetExtract[source, {"head", "classifier", "Biases"}];
   resized = CoAtNetResize[source, CoAtNet[opt["variant"], "InputSize" -> size, "Classes" -> count]];
   If[FailureQ[resized], fail[from, " is not a ", opt["variant"], " network"]];
-  arrays = CoAtNet`Private`arrayTable[resized];
+  arrays = MohammedTalafha1`CoAtNet`Private`arrayTable[resized];
   If[classLabels[source] =!= classes, arrays = KeySelect[arrays, !MatchQ[#, {"head", "classifier", _}] &]];
   NetReplacePart[new, Normal[arrays]]
 ];
@@ -142,7 +142,7 @@ If[TrueQ[opt["resume"]] && checkpoints[] =!= {},
 If[done >= rounds, fail["the checkpoints already cover ", rounds, " rounds"]];
 
 (* The schedule spans all rounds, so a resumed run continues where it stopped. *)
-schedule[b_, _] := CoAtNet`Private`learningRateFactor[warmup, "Cosine"][b + done batchesPerRound, rounds batchesPerRound];
+schedule[b_, _] := MohammedTalafha1`CoAtNet`Private`learningRateFactor[warmup, "Cosine"][b + done batchesPerRound, rounds batchesPerRound];
 
 saveCheckpoint[trainedNet_, round_] := Module[{files},
   Export[FileNameJoin[{out, "round-" <> IntegerString[round, 10, 4] <> ".wlnet"}], trainedNet];

@@ -24,7 +24,7 @@
 Count the parameters of a small network with three classes:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNetParameterCount[NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]]]
 ```
 
@@ -35,7 +35,7 @@ Expected: `246633`.
 Only the relative position bias tables depend on the input size. Each attention head has one number per offset, `(2h - 1) (2w - 1)` for an `h x w` grid. Going from 64 to 96 pixels, CoAtNet-Nano's stage 3 (2 heads) grows from 4 x 4 to 6 x 6 positions and stage 4 (4 heads) from 2 x 2 to 3 x 3, adding 2 (11^2 - 7^2) + 4 (5^2 - 3^2) = 208 parameters:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 count[size_] := CoAtNetParameterCount[NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> size, "Classes" -> 3]]];
 count[96] - count[64]
 ```

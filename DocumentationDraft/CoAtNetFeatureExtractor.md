@@ -16,7 +16,7 @@
 Get a feature vector for an image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
 features = CoAtNetFeatureExtractor[net];
@@ -30,7 +30,7 @@ Expected: `{128}`.
 Train a network, then use its features to find the most similar image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -48,7 +48,7 @@ Expected: `{"light"}`.
 A network built with `"Output" -> "Features"` also returns feature vectors, but has no classification layers to train:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Output" -> "Features"]];
 Dimensions[net[RandomImage[1, {64, 64}, ColorSpace -> "RGB"]]]
