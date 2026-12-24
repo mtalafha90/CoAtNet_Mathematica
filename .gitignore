@@ -2,3 +2,4 @@
 *.wlnet
 Examples/*.png
 .DS_Store
+runs/

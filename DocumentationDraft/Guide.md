@@ -9,7 +9,7 @@ CoAtNet networks from standard Wolfram neural network layers. You can use them
 to classify images, to detect several findings in one image, or to turn images
 into feature vectors for other models.
 
-The networks start untrained. No pre-trained weights are included.
+Networks built with `CoAtNet` start untrained. `CoAtNetPretrained` gives a CoAtNet-0 network trained from scratch on CIFAR-100, downloaded on first use.
 
 ## Functions
 
@@ -25,6 +25,7 @@ The networks start untrained. No pre-trained weights are included.
 - `CoAtNetResize`: move a trained network to another input size
 - `CoAtNetFeatureExtractor`: turn a classifier into a feature extractor
 - `CoAtNetParameterCount`: count the parameters of a network
+- `CoAtNetPretrained`: get a pretrained network
 
 ## Related guides
 

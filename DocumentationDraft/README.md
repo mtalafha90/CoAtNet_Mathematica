@@ -12,12 +12,13 @@ documentation, and they are not part of the built paclet.
 | `CoAtNetVariants.md` | reference page for `CoAtNetVariants` |
 | `CoAtNetTrain.md` | reference page for `CoAtNetTrain` |
 | `CoAtNetResize.md` | reference page for `CoAtNetResize` |
+| `CoAtNetPretrained.md` | reference page for `CoAtNetPretrained` |
 | `CoAtNetFeatureExtractor.md` | reference page for `CoAtNetFeatureExtractor` |
 | `CoAtNetParameterCount.md` | reference page for `CoAtNetParameterCount` |
 
 ## Check the examples first
 
-All 42 examples, including the MNIST one that needs a download, run without
+All 47 examples, including those that need a download (MNIST and the pretrained network), run without
 problems under Wolfram Engine 15.0, and their results match the "Expected" lines.
 
 From the repository root:

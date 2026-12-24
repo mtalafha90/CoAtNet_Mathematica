@@ -1,0 +1,97 @@
+# CoAtNetPretrained
+
+## Usage
+
+- `CoAtNetPretrained[]` lists the pretrained networks, with their accuracy on held-out images.
+- `CoAtNetPretrained["variant", "data"]` gives the network of that variant pretrained on that data.
+
+## Details & Options
+
+- The weights are downloaded from <https://github.com/mtalafha90/CoAtNet-Weights> the first time they are needed, and kept in `$UserBaseDirectory/ApplicationData/CoAtNet/Pretrained`. Later calls load them from there.
+- Every file is checked against its SHA-256 checksum before it is used. A downloaded file with the wrong checksum is deleted.
+- The networks were trained from scratch with `Pretraining/Pretrain.wls` in the paclet's source repository.
+- Available networks:
+
+| | | | |
+|---|---|---|---|
+| `"CoAtNet-0"`, `"CIFAR-100"` | 64 x 64 images, 100 classes | 76.0% top-1, 91.8% top-5 | 94.9 MB |
+
+- The accuracy is measured on the 10,000 CIFAR-100 test images, which were not used for training or for choosing settings.
+- CIFAR-100 images are 32 x 32 pixels, so these weights suit small images, or serve as a starting point for further training. They are not a substitute for weights trained on ImageNet.
+- The following option can be given:
+
+| | | |
+|---|---|---|
+| `"Source"` | `Automatic` | where to get the weights: `Automatic`, a URL, or a local `.wlnet` file |
+
+## Basic Examples
+
+List the pretrained networks:
+
+```wolfram
+Needs["CoAtNet`"];
+CoAtNetPretrained[]
+```
+
+Expected: a `Dataset` with one row, for CoAtNet-0 on CIFAR-100.
+
+Classify a CIFAR-100 test image:
+
+```wolfram
+(* needs a download *)
+Needs["CoAtNet`"];
+net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];
+example = First[ResourceData["CIFAR-100", "TestData"]];
+{net[Keys[example]], Values[example]}
+```
+
+Expected: `{"apple", "apple"}`: the prediction and the true label.
+
+## Scope
+
+Measure the accuracy on all 10,000 test images:
+
+```wolfram
+(* needs a download *)
+Needs["CoAtNet`"];
+net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];
+test = ResourceData["CIFAR-100", "TestData"];
+N[Mean[Boole[MapThread[SameQ, {net[Keys[test], BatchSize -> 256], Values[test]}]]]]
+```
+
+Expected: `0.7594` on the CPU and `0.7596` on a GPU (with `TargetDevice -> "GPU"`); the devices round slightly differently, which changes 2 of the 10,000 predictions.
+
+## Applications
+
+Reuse the pretrained weights for your own labels: replace the final classification layer and the class decoder, then train:
+
+```wolfram
+(* needs a download *)
+Needs["CoAtNet`"];
+SeedRandom[1];
+make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
+data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
+net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];
+net = NetReplacePart[net, {{"head", "classifier"} -> LinearLayer[2], "Output" -> NetDecoder[{"Class", {"dark", "light"}}]}];
+trained = CoAtNetTrain[net, data, MaxTrainingRounds -> 5, BatchSize -> 8, RandomSeeding -> 1,
+  Method -> {"ADAM", "LearningRate" -> 0.0001}];
+trained[{make[0.2], make[0.7]}]
+```
+
+Expected: `{"dark", "light"}`.
+
+## Possible Issues
+
+Only the listed combinations exist:
+
+```wolfram
+(* gives a message *)
+Needs["CoAtNet`"];
+CoAtNetPretrained["CoAtNet-0", "ImageNet"]
+```
+
+Expected: the message `CoAtNetPretrained::unknown` and `$Failed`.
+
+## See Also
+
+`CoAtNet`, `CoAtNetTrain`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetReplacePart`
