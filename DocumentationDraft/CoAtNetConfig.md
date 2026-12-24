@@ -22,6 +22,21 @@
 | `"SqueezeRatio"` | `0.25` | squeeze-and-excitation width, relative to the block's input channels |
 | `"MLPRatio"` | `4` | width of the feed-forward part of a Transformer block, relative to its channels |
 | `"Pooling"` | `Mean` | pooling used when a stage halves the size, `Mean` or `Max` |
+| `"Style"` | `"Paper"` | `"Paper"`, or `"timm-rw"` for the variants whose names end in `-rw` |
+| `"ImageNormalization"` | `{{0.485, 0.456, 0.406}, {0.229, 0.224, 0.225}}` | mean and standard deviation of each colour, used by the image encoder |
+
+- The `-rw` variants have these further keys, which set how they differ from the paper:
+
+| | |
+|---|---|
+| `"StemWidth"` | channels of the first stem convolution |
+| `"PreNormActivation"` | whether SiLU follows the first batch norm of an MBConv block |
+| `"StrideMode"` | `"Pool"`: halve the size by average pooling before the expansion; `"Depthwise"`: by the depthwise convolution's stride |
+| `"SqueezeEarly"` | whether squeeze-and-excitation comes before the second batch norm |
+| `"SqueezeActivation"` | `"ReLU"` or `"SiLU"` inside squeeze-and-excitation |
+| `"OutputBias"` | whether the MBConv output and shortcut projections have biases |
+| `"ShortcutBias"` | whether the Transformer shortcut projection has a bias |
+| `"BatchNormEpsilon"`, `"LayerNormEpsilon"` | the normalisation epsilons, `10^-5` and `10^-6` |
 
 - Block and channel counts for CoAtNet-0 to CoAtNet-4 follow Table 3 of the CoAtNet paper. The paper prints 1026 channels for the last stage of CoAtNet-2; this paclet uses 1024.
 
