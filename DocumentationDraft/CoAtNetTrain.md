@@ -54,7 +54,7 @@ make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"]
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
 net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"dark", "light"}];
 losses = CoAtNetTrain[net, data, "RoundLossList", MaxTrainingRounds -> 10, BatchSize -> 8, RandomSeeding -> 1];
-ListLinePlot[losses, AxesLabel -> {"round", "loss"}]
+ListLinePlot[losses, PlotRange -> All, AxesLabel -> {"round", "loss"}]
 ```
 
 Expected: a plot of ten losses that falls overall.

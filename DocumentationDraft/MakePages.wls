@@ -1,0 +1,258 @@
+#!/usr/bin/env wolframscript
+(* Makes the paclet's documentation notebooks from the drafts in this folder.
+   From the repository root:
+
+     wolframscript -file DocumentationDraft/MakePages.wls                  (every page)
+     wolframscript -file DocumentationDraft/MakePages.wls CoAtNet Guide    (only these)
+
+   Each page starts from the template that Wolfram's Documentation Tools palette uses, and is
+   filled in from its draft. Every example is evaluated, so the pages hold real output; the
+   "Expected" lines of the drafts are left out. Pages that exist are replaced, so change the
+   drafts, not the notebooks. Some examples download data or weights the first time.
+
+   Works with the free Wolfram Engine, whose hidden front end writes the notebooks. *)
+
+(* The examples are evaluated in Global`, which is cleared before each; this script stays out of it. *)
+Begin["MakePages`"];
+
+$here = DirectoryName[ExpandFileName[$InputFileName]];
+$root = ParentDirectory[$here];
+Get[FileNameJoin[{$root, "Kernel", "CoAtNet.wl"}]];
+
+$paclet = "MohammedTalafha1/CoAtNet";
+$context = "MohammedTalafha1`CoAtNet`";
+$functions = Names[$context <> "*"];
+$guideTitle = "CoAtNet: Convolution and Attention Networks for Images";
+$templates = FileNameJoin[{$InstallationDirectory, "AddOns", "Applications", "DocumentationTools", "FrontEnd", "TextResources"}];
+
+fail[text__] := (Print["Error: ", text]; Exit[2]);
+
+(* ---- reading a draft ---------------------------------------------------------------- *)
+
+readDraft[name_] := StringReplace[Import[FileNameJoin[{$here, name <> ".md"}], "Text", CharacterEncoding -> "UTF-8"], "\r" -> ""];
+
+(* <|"Usage" -> text, ...|>, split at the headings of the given level. *)
+sections[text_, mark_] := Association @ Map[
+  With[{lines = StringSplit[#, "\n", 2]}, StringTrim[First[lines]] -> If[Length[lines] == 2, Last[lines], ""]] &,
+  Rest @ StringSplit["\n" <> text, "\n" <> mark <> " "]];
+
+(* A section as a list of code[...], table[{row, ...}], bullet[...] and paragraph[...]. *)
+blocks[text_] := Module[{parts},
+  parts = StringSplit[text, "```wolfram\n" ~~ Shortest[c__] ~~ "\n```" :> code[c]];
+  DeleteCases[
+    Flatten @ Map[If[Head[#] === code, #, textBlock /@ StringSplit[#, "\n" ~~ (WhitespaceCharacter ...) ~~ "\n"]] &, parts],
+    Null | paragraph[s_ /; StringStartsQ[s, "Expected:"]]]
+];
+
+textBlock[text_] := With[{t = StringTrim[text]}, Which[
+  t === "", Null,
+  StringStartsQ[t, "|"], table[tableRow /@ Drop[StringSplit[t, "\n"], 2]],
+  StringStartsQ[t, "- "], bullet[oneLine[#]] & /@ StringSplit[StringDrop[t, 2], "\n- "],
+  True, paragraph[oneLine[t]]]];
+oneLine[s_] := StringReplace[StringTrim[s], WhitespaceCharacter .. -> " "];
+tableRow[line_] := StringTrim /@ StringSplit[StringTake[StringTrim[line], {2, -2}], "|"];
+
+(* ---- boxes -------------------------------------------------------------------------- *)
+
+parse[s_] := Module[{r = MathLink`CallFrontEnd[FrontEnd`UndocumentedTestFEParserPacket[s, True]]},
+  If[!MatchQ[r, {_BoxData, _}], fail["cannot parse ", s]]; r[[1, 1]]];
+
+italic[s_] := StyleBox[s, "TI"];
+ownLink[f_] := ButtonBox[f, BaseStyle -> "Link", ButtonData -> "paclet:" <> $paclet <> "/ref/" <> f];
+systemLink[f_] := ButtonBox[f, BaseStyle -> "Link"];
+systemQ[s_] := StringMatchQ[s, "$" ... ~~ LetterCharacter ~~ WordCharacter ...] && NameQ["System`" <> s];
+formula[b_] := Cell[BoxData[b], "InlineFormula"];
+
+(* The names that stand for an argument, and are set in italics, on every page. *)
+$arguments = {"net", "data", "prop", "template", "config", "p", "eps", "h", "w"};
+
+(* Functions become links, except on their own page; arguments become italic. *)
+decorate[boxes_, page_] := boxes /. {
+    RowBox[{a_, "^", b_}] :> SuperscriptBox[a, b]} //. {
+    RowBox[{a___, "->", b___}] :> RowBox[{a, "\[Rule]", b}],
+    RowBox[{a___, "*", b___}] :> RowBox[{a, "\[Times]", b}]} /.
+  s_String :> Which[
+    MemberQ[$arguments, s], italic[s],
+    s === page, s,
+    MemberQ[$functions, s], ownLink[s],
+    StringMatchQ[s, "key" | "value" ~~ DigitCharacter], SubscriptBox[italic[StringDrop[s, -1]], StyleBox[StringTake[s, -1], "TR"]],
+    s === "\[Ellipsis]", StyleBox["\[Ellipsis]", "TR"],
+    systemQ[s], systemLink[s],
+    True, s];
+
+(* Strings that stand for an argument, such as "name" in CoAtNet["name"]. *)
+templateStrings[boxes_] := boxes /. s : ("\"name\"" | "\"variant\"" | "\"data\"") :>
+  "\"\<\!\(\*StyleBox[\"" <> StringTake[s, {2, -2}] <> "\", \"TI\"]\)\>\"";
+
+(* File names, timm model names and the like are not Wolfram Language. *)
+literalQ[s_] := StringStartsQ[s, "-" | "." | "coatnet_" | "Pretraining/" | "$UserBaseDirectory/"];
+
+inlineCode[s_, page_] := Which[
+  literalQ[s], Cell[s, "InlineCode"],
+  s === "h x w", {formula[italic["h"]], " \[Times] ", formula[italic["w"]]},
+  True, formula[decorate[parse[StringReplace[s, "..." -> "\[Ellipsis]"]], page]]];
+
+(* Text with `code` and <links> as the contents of TextData. *)
+inline[s_, page_] := Flatten @ StringSplit[
+  StringReplace[s, a : DigitCharacter ~~ " x " ~~ b : DigitCharacter :> a <> " \[Times] " <> b], {
+    "`" ~~ Shortest[c__] ~~ "`" :> inlineCode[c, page],
+    "<" ~~ u : ("http" ~~ Except[">"] ..) ~~ ">" :> ButtonBox[u, BaseStyle -> "Hyperlink", ButtonData -> {URL[u], None}],
+    a : DigitCharacter .. ~~ "^" ~~ b : DigitCharacter .. :> formula[SuperscriptBox[a, b]]
+  }];
+
+(* ---- the parts of a page ------------------------------------------------------------- *)
+
+cell[content_, style__] := Cell[content, style, CellID -> RandomInteger[{1, 10^9}]];
+textCell[s_, style_, page_] := cell[TextData[inline[s, page]], style];
+modInfo[] := Cell["   ", "ModInfo"];
+
+usageCell[text_, page_] := cell[TextData @ Flatten @ Riffle[usageLine[#, page] & /@ Cases[blocks[text], bullet[b_] :> b], "\n"], "Usage"];
+usageLine[s_, page_] := Module[{parts = First @ StringCases[s, StartOfString ~~ "`" ~~ Shortest[c__] ~~ "` " ~~ rest__ :> {c, rest}], rest},
+  rest = inline[Last[parts], page];
+  {modInfo[], formula[templateStrings @ decorate[parse[StringReplace[First[parts], "..." -> "\[Ellipsis]"]], page]],
+   If[StringQ[First[rest]], Prepend[Rest[rest], "\[LineSeparator]" <> First[rest]], Prepend[rest, "\[LineSeparator]"]]}];
+
+noteCells[text_, page_] := blocks[text] /. {
+  (bullet | paragraph)[s_] :> textCell[s, "Notes", page],
+  table[rows_] :> tableCell[rows, page]};
+
+(* The five columns of the list of pretrained networks do not fit; Wolfram's pages have three. *)
+tableCell[rows : {{_, _, _, _, _} ..}, page_] := tableCell[{#1, #3, #2 <> "; " <> #5 <> "; " <> #4} & @@@ rows, page];
+tableCell[rows_, page_] := cell[BoxData[GridBox[Prepend[tableItem[#, page] & /@ #, Cell["      ", "ModInfo"]] & /@ rows]],
+  Switch[Length[First[rows]], 2, "2ColumnTableMod", 3, "3ColumnTableMod"]];
+tableItem[s_, page_] := If[StringMatchQ[s, "`" ~~ Except["`"] .. ~~ "`"] && !literalQ[StringTrim[s, "`"]],
+  decorate[parse[StringTrim[s, "`"]], page],
+  Cell[TextData[inline[s, page]], "TableText"]];
+
+seeAlso[text_] := Riffle[
+  Cell[BoxData[If[MemberQ[$functions, #], ownLink[#], systemLink[#]]], "InlineSeeAlsoFunction", TaggingRules -> {"PageType" -> "Function"}] & /@
+    StringCases[text, "`" ~~ Shortest[f__] ~~ "`" :> f],
+  StyleBox[" \[FilledVerySmallSquare] ", "InlineSeparator"]];
+
+(* ---- examples ------------------------------------------------------------------------- *)
+
+(* One example per code block, separated by delimiters; the numbering restarts at each. *)
+exampleCells[text_, page_] := Flatten @ Riffle[
+  Map[# /. {paragraph[s_] :> textCell[s, "ExampleText", page], code[c_] :> evaluated[c, page]} &,
+    DeleteCases[SequenceSplit[blocks[text], {c_code} :> {c}] //. {a___, {p__paragraph}, {c_code}, b___} :> {a, {p, c}, b}, {}]],
+  delimiter[]];
+delimiter[] := cell[BoxData[InterpretationBox[Cell["\t", "ExampleDelimiter"], $Line = 0; Null]], "ExampleDelimiter"];
+
+(* The page loads the paclet itself, so Needs and the drafts' own comments are left out. *)
+statements[c_] := Module[{rest = StringTrim[StringReplace[c, {"(*" ~~ Shortest[__] ~~ "*)" -> "", "Needs[\"" <> $context <> "\"];" -> ""}]], lines, found = {}, now = ""},
+  lines = StringSplit[rest, "\n"];
+  Do[now = If[now === "", line, now <> "\n" <> line];
+    If[SyntaxQ[now], AppendTo[found, now]; now = ""], {line, lines}];
+  If[now =!= "", fail["incomplete example: ", now]];
+  found];
+
+(* The preparation, which gives no output, goes in one input and the result in the next. *)
+evaluated[c_, page_] := Module[{all = statements[c], inputs, n = 0},
+  Remove["Global`*"] // Quiet;
+  inputs = If[Length[all] == 1, all, {StringRiffle[Most[all], "\n"], Last[all]}];
+  Map[Function[input, n++; inputGroup[input, n, page]], inputs]];
+
+inputGroup[input_, n_, page_] := Module[{messages = {}, result, in, out},
+  result = Block[{$Context = "Global`", $ContextPath = {$context, "System`"}},
+    out = Internal`HandlerBlock[{"Message", Replace[#, Hold[m_, True] :> AppendTo[messages, Hold[m]]] &}, Last[ToExpression[input, InputForm, Hold] /. Hold[e___] :> {e}]];
+    ToBoxes[out]];
+  Print["  ", page, "  ", StringTake[StringReplace[input, "\n" -> " "], UpTo[70]], "  ->  ", ToString[Short[out, 1]], If[messages === {}, "", "   (message)"]];
+  in = cell[BoxData[parse[input]], "Input", CellLabel -> "In[" <> ToString[n] <> "]:="];
+  If[messages === {} && StringEndsQ[input, ";"], Return[in]];
+  Cell[CellGroupData[Flatten @ {in, messageCell[#, n] & /@ messages,
+    If[StringEndsQ[input, ";"], {}, cell[BoxData[result], "Output", CellLabel -> "Out[" <> ToString[n] <> "]="]]}, Open]]];
+
+SetAttributes[messageCell, HoldFirst];
+messageCell[held_, n_] := Replace[held, Hold[Message[MessageName[f_, tag_], args___]] :>
+  cell[BoxData[TemplateBox[{SymbolName[Unevaluated[f]], tag, ToString[ToString[StringForm[MessageName[f, tag], args]], InputForm], 2, n, 1, "Local"}, "MessageTemplate"]],
+    "Message", "MSG", CellLabel -> "During evaluation of In[" <> ToString[n] <> "]:="]];
+
+(* ---- pages ---------------------------------------------------------------------------- *)
+
+template[name_] := DeleteCases[Get[FileNameJoin[{$templates, name}]], ExpressionUUID -> _, Infinity];
+
+keywords[page_] := {"CoAtNet", "image classification", "neural network", "convolution", "attention",
+  Replace[page, {"CoAtNetTrain" -> "training", "CoAtNetResize" -> "input size", "CoAtNetPretrained" -> "pretrained weights",
+    "CoAtNetFeatureExtractor" -> "feature vector", "CoAtNetParameterCount" -> "number of parameters", _ -> "computer vision"}]};
+
+metadata[uri_, page_] := {
+  Cell["", "Categorization", a___, CellLabel -> "Paclet Name", b___] :> Cell[$paclet, "Categorization", a, CellLabel -> "Paclet Name", b],
+  Cell["", "Categorization", a___, CellLabel -> "Context", b___] :> Cell[$context, "Categorization", a, CellLabel -> "Context", b],
+  Cell["XXXX", "Categorization", a___, CellLabel -> "URI", b___] :> Cell[uri, "Categorization", a, CellLabel -> "URI", b],
+  Cell["XXXX", "Keywords", ___] :> Sequence @@ (cell[#, "Keywords"] & /@ keywords[page]),
+  (TaggingRules -> Association["Paclet" -> "None"]) -> (TaggingRules -> Association["Paclet" -> $paclet])};
+
+guideLink[] := ButtonBox[$guideTitle, BaseStyle -> "Link", ButtonData -> "paclet:" <> $paclet <> "/guide/CoAtNet"];
+
+(* A heading of the template with its examples under it. *)
+withExamples[heading_, {}] := heading;
+withExamples[heading_, cells_] := Cell[CellGroupData[Prepend[cells, heading], Open]];
+subsection[title_] := cell[BoxData[InterpretationBox[Cell[title, "ExampleSubsection"], $Line = 0; Null]], "ExampleSubsection"];
+
+functionPage[page_] := Module[{draft = sections[readDraft[page], "##"], known, examples},
+  known = {"Usage", "Details & Options", "See Also", "Basic Examples", "Scope", "Options", "Applications", "Properties & Relations", "Possible Issues"};
+  If[!SubsetQ[known, Keys[draft]], fail["unknown sections in ", page, ": ", Complement[Keys[draft], known]]];
+  examples = Association @ KeyValueMap[
+    #1 -> If[#1 === "Options",
+      KeyValueMap[withExamples[subsection[StringTrim[#1, "\""]], exampleCells[#2, page]] &, sections[#2, "###"]],
+      exampleCells[#2, page]] &,
+    KeyDrop[draft, {"Usage", "Details & Options", "See Also"}]];
+  template["FunctionBaseTemplateExt.nb"] /. metadata[$paclet <> "/ref/" <> page, page] /. {
+    Cell["XXXX", "ObjectName", a___] :> Cell[page, "ObjectName", a],
+    Cell[_, "Usage", ___] :> usageCell[draft["Usage"], page],
+    Cell["XXXX", "Notes", ___] :> Sequence @@ noteCells[draft["Details & Options"], page],
+    Cell[TextData[{Cell[_, "InlineSeeAlsoFunction", ___], add_}], "SeeAlso", a___] :> Cell[TextData[Append[seeAlso[draft["See Also"]], add]], "SeeAlso", a],
+    Cell["XXXX", "MoreAbout", a___] :> Cell[TextData[guideLink[]], "MoreAbout", a],
+    Cell[_, "ExampleInitialization", a___] :> Cell[BoxData[RowBox[{"Needs", "[", "\"\<" <> $context <> "\>\"", "]"}]], "ExampleInitialization", a],
+    h : Cell[_, "PrimaryExamplesSection", ___] :> withExamples[h, examples["Basic Examples"]],
+    (* the template's own option subsections are placeholders *)
+    Cell[CellGroupData[{h : Cell[BoxData[InterpretationBox[Cell["Options", ___], ___]], "ExampleSection", ___], ___}, ___], ___] :>
+      withExamples[h, Lookup[examples, "Options", {}]],
+    h : Cell[BoxData[InterpretationBox[Cell[title_, "ExampleSection", ___], ___]], "ExampleSection", ___] :> withExamples[h, Lookup[examples, title, {}]]}
+];
+
+(* "- `f`: what it does" *)
+guideEntry[s_] := Module[{f, text}, {f, text} = First @ StringCases[s, "`" ~~ Shortest[f1__] ~~ "`: " ~~ t__ :> {f1, t}];
+  cell[TextData[{Cell[BoxData[ownLink[f]], "InlineGuideFunction", TaggingRules -> {"PageType" -> "Function"}], " \[LongDash] " <> text}], "GuideText"]];
+
+(* "authors, title, <link>": the build only keeps a reference whole if all of it is the link. *)
+reference[s_] := First @ StringCases[s, t__ ~~ ", <" ~~ u__ ~~ ">" :>
+  cell[TextData[ButtonBox[t, BaseStyle -> "Hyperlink", ButtonData -> {URL[u], None}]], "GuideRelatedLinks"]];
+
+$systemGuides = <|"Neural Networks" -> "NeuralNetworks", "Machine Learning" -> "MachineLearning", "Image Processing & Analysis" -> "ImageProcessing"|>;
+$guideHeadings = {"Abstract", "Functions", "Related guides", "Reference"};
+
+guidePage[] := Module[{draft = sections[readDraft["Guide"], "##"], groups},
+  If[Keys[draft] =!= $guideHeadings, fail["the sections of Guide.md must be ", $guideHeadings]];
+  groups = KeyValueMap[
+    Cell[CellGroupData[Prepend[guideEntry /@ Cases[blocks[#2], bullet[b_] :> b], cell[#1, "GuideFunctionsSubsection"]], Open]] &,
+    sections[draft["Functions"], "###"]];
+  template["GuideBaseTemplateExt.nb"] /. metadata[$paclet <> "/guide/CoAtNet", "Guide"] /. {
+    Cell["XXXX", "GuideTitle", a___] :> Cell[$guideTitle, "GuideTitle", a],
+    Cell["XXXX", "GuideAbstract", ___] :> Sequence @@ (textCell[First[#], "GuideAbstract", "Guide"] & /@ blocks[draft["Abstract"]]),
+    Cell[CellGroupData[{h : Cell[_, "GuideFunctionsSection", ___], ___}, o_]] :> Cell[CellGroupData[Prepend[Riffle[groups, cell["\t", "GuideDelimiter"]], h], o]],
+    Cell[CellGroupData[{h : Cell[_, "GuideMoreAboutSection", ___], ___}, o_]] :> Cell[CellGroupData[Prepend[
+      cell[TextData[ButtonBox[#, BaseStyle -> "Link", ButtonData -> "paclet:guide/" <> $systemGuides[#]]], "GuideMoreAbout"] & /@
+        Cases[blocks[draft["Related guides"]], bullet[b_] :> b], h], o]],
+    h : Cell[_, "GuideRelatedLinksSection", ___] :> Cell[CellGroupData[{h, reference[blocks[draft["Reference"]][[1, 1]]]}, Open]]}
+];
+
+save[nb_, path__] := Module[{file = FileNameJoin[{$root, "Documentation", "English", path}], object},
+  Quiet @ CreateDirectory[DirectoryName[file]];
+  object = NotebookPut[nb];
+  NotebookSave[object, file]; NotebookClose[object];
+  If[!MatchQ[Quiet @ Get[file], _Notebook], fail["could not save ", file]];
+  Print["saved ", file, "  (", Round[FileByteCount[file] / 1000.], " kB)"]];
+
+wanted = Rest[$ScriptCommandLine];
+If[wanted === {}, wanted = Append[$functions, "Guide"]];
+If[!SubsetQ[Append[$functions, "Guide"], wanted], fail["the pages are ", Append[$functions, "Guide"]]];
+
+UsingFrontEnd @ Do[
+  SeedRandom[name];   (* cell IDs that stay the same *)
+  If[name === "Guide",
+    save[guidePage[], "Guides", "CoAtNet.nb"],
+    save[functionPage[name], "ReferencePages", "Symbols", name <> ".nb"]],
+  {name, wanted}];
+
+End[];
