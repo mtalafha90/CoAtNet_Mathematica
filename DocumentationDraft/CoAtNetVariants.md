@@ -9,6 +9,7 @@
 - Use any of the names with `CoAtNet` or `CoAtNetConfig`.
 - CoAtNet-0 to CoAtNet-4 are the variants from the CoAtNet paper, from smallest to largest.
 - CoAtNet-Nano is not in the paper. It is a very small network for tests and quick experiments.
+- CoAtNet-Nano-rw, CoAtNet-0-rw, CoAtNet-1-rw and CoAtNet-2-rw reproduce the CoAtNet networks of the PyTorch library timm, which differ from the paper in several details. They exist so that timm's ImageNet weights can be used; see `CoAtNetPretrained`.
 
 ## Basic Examples
 
@@ -19,7 +20,7 @@ Needs["CoAtNet`"];
 CoAtNetVariants[]
 ```
 
-Expected: `{"CoAtNet-0", "CoAtNet-1", "CoAtNet-2", "CoAtNet-3", "CoAtNet-4", "CoAtNet-Nano"}`.
+Expected: `{"CoAtNet-0", "CoAtNet-1", "CoAtNet-2", "CoAtNet-3", "CoAtNet-4", "CoAtNet-Nano", "CoAtNet-Nano-rw", "CoAtNet-0-rw", "CoAtNet-1-rw", "CoAtNet-2-rw"}`.
 
 ## Applications
 

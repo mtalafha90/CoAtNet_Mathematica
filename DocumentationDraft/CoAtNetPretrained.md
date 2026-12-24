@@ -9,15 +9,20 @@
 
 - The weights are downloaded from <https://github.com/mtalafha90/CoAtNet-Weights> the first time they are needed, and kept in `$UserBaseDirectory/ApplicationData/CoAtNet/Pretrained`. Later calls load them from there.
 - Every file is checked against its SHA-256 checksum before it is used. A downloaded file with the wrong checksum is deleted.
-- The networks were trained from scratch with `Pretraining/Pretrain.wls` in the paclet's source repository.
 - Available networks:
 
-| | | | |
-|---|---|---|---|
-| `"CoAtNet-0"`, `"CIFAR-100"` | 64 x 64 images, 100 classes | 76.0% top-1, 91.8% top-5 | 94.9 MB |
+| | | | | |
+|---|---|---|---|---|
+| `"CoAtNet-0"`, `"CIFAR-100"` | 64 x 64 images, 100 classes | 76.0% top-1, 91.8% top-5 | 94.9 MB | trained from scratch with this paclet |
+| `"CoAtNet-Nano-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 81.7% top-1, 95.7% top-5 | 61.0 MB | timm `coatnet_nano_rw_224.sw_in1k` |
+| `"CoAtNet-0-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 82.4% top-1, 95.8% top-5 | 110.2 MB | timm `coatnet_0_rw_224.sw_in1k` |
+| `"CoAtNet-1-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 83.6% top-1, 96.4% top-5 | 167.8 MB | timm `coatnet_1_rw_224.sw_in1k` |
+| `"CoAtNet-2-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 86.6% top-1, 97.9% top-5 | 296.4 MB | timm `coatnet_2_rw_224.sw_in12k_ft_in1k` |
 
-- The accuracy is measured on the 10,000 CIFAR-100 test images, which were not used for training or for choosing settings.
-- CIFAR-100 images are 32 x 32 pixels, so these weights suit small images, or serve as a starting point for further training. They are not a substitute for weights trained on ImageNet.
+- The CIFAR-100 network was trained with `Pretraining/Pretrain.wls` in the paclet's source repository. Its accuracy is measured on the 10,000 CIFAR-100 test images, which were not used for training or for choosing settings. CIFAR-100 images are 32 x 32 pixels, so these weights suit small images, or serve as a starting point for further training.
+- The ImageNet-1k networks hold the weights of the PyTorch library timm (trained by Ross Wightman, Apache 2.0 licence), converted with `Pretraining/ConvertTimm.wls`; the converted networks give the same outputs as timm's to within `2*10^-5`. They use the `-rw` variants, which reproduce timm's design rather than the paper's (see `CoAtNetVariants`). CoAtNet-2-rw was first trained on the larger ImageNet-12k and then on ImageNet-1k.
+- The ImageNet-1k accuracies are timm's, on the 50,000 ImageNet validation images, which timm resizes and then centre-crops to 224 x 224. The networks here resize the whole image without cropping, so their accuracy may differ slightly.
+- The ImageNet-1k networks output one of the 1,000 ImageNet class names, such as `"tench"` or `"baboon"`.
 - The following option can be given:
 
 | | | |
@@ -33,7 +38,7 @@ Needs["CoAtNet`"];
 CoAtNetPretrained[]
 ```
 
-Expected: a `Dataset` with one row, for CoAtNet-0 on CIFAR-100.
+Expected: a `Dataset` with five rows: CoAtNet-0 on CIFAR-100, and the four ImageNet-1k networks.
 
 Classify a CIFAR-100 test image:
 
@@ -46,6 +51,17 @@ example = First[ResourceData["CIFAR-100", "TestData"]];
 ```
 
 Expected: `{"apple", "apple"}`: the prediction and the true label.
+
+Classify a photo with an ImageNet-1k network:
+
+```wolfram
+(* needs a download *)
+Needs["CoAtNet`"];
+net = CoAtNetPretrained["CoAtNet-0-rw", "ImageNet-1k"];
+net[ExampleData[{"TestImage", "Mandrill"}], {"TopProbabilities", 2}]
+```
+
+Expected: `{"guenon" -> 0.017, "baboon" -> 0.815}` (probabilities rounded here).
 
 ## Scope
 
@@ -87,7 +103,7 @@ Only the listed combinations exist:
 ```wolfram
 (* gives a message *)
 Needs["CoAtNet`"];
-CoAtNetPretrained["CoAtNet-0", "ImageNet"]
+CoAtNetPretrained["CoAtNet-0", "ImageNet-1k"]
 ```
 
 Expected: the message `CoAtNetPretrained::unknown` and `$Failed`.

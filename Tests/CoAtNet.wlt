@@ -338,7 +338,7 @@ withPretrained[body_] := Module[{dir = CreateDirectory[], file, entry, result},
   file = FileNameJoin[{dir, "test.wlnet"}];
   Export[file, NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
   entry = <|"File" -> "cached.wlnet", "SHA256" -> FileHash[file, "SHA256", All, "HexString"], "Bytes" -> FileByteCount[file],
-    "InputSize" -> 64, "Classes" -> 3, "HeldOutTop1" -> 0.5, "HeldOutTop5" -> 0.9|>;
+    "InputSize" -> 64, "Classes" -> 3, "HeldOutTop1" -> 0.5, "HeldOutTop5" -> 0.9, "Origin" -> "test"|>;
   result = Block[{CoAtNet`Private`$pretrained = <|{"Nano", "Test"} -> entry|>, CoAtNet`Private`$pretrainedDirectory = dir},
     body[file]];
   DeleteDirectory[dir, DeleteContents -> True];
@@ -376,5 +376,40 @@ VerificationTest[
 
 VerificationTest[
   withPretrained[Function[file, Normal @ CoAtNetPretrained[]]],
-  {<|"Variant" -> "Nano", "Data" -> "Test", "InputSize" -> 64, "Classes" -> 3, "Top1" -> 0.5, "Top5" -> 0.9, "MB" -> _|>},
+  {<|"Variant" -> "Nano", "Data" -> "Test", "InputSize" -> 64, "Classes" -> 3, "Top1" -> 0.5, "Top5" -> 0.9, "MB" -> _, "Origin" -> "test"|>},
   SameTest -> MatchQ, TestID -> "pretrained-listing"]
+
+(* Every published entry downloads from the weights repository into a file of its own name. *)
+VerificationTest[
+  AllTrue[Normal[CoAtNet`Private`$pretrained],
+    StringStartsQ[#[[2, "URL"]], "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/"] &&
+    StringEndsQ[#[[2, "URL"]], "/" <> #[[2, "File"]]] && StringLength[#[[2, "SHA256"]]] == 64 &&
+    (MemberQ[CoAtNetVariants[], #[[1, 1]]]) &],
+  True, TestID -> "pretrained-entries-consistent"]
+
+(* --- timm-compatible variants -------------------------------------------------------- *)
+
+VerificationTest[
+  {CoAtNetConfig["CoAtNet-0"]["Style"], CoAtNetConfig["CoAtNet-0-rw"][[{"Style", "Blocks", "StemWidth"}]]},
+  {"Paper", <|"Style" -> "timm-rw", "Blocks" -> {2, 2, 3, 7, 2}, "StemWidth" -> 32|>}, TestID -> "rw-config"]
+
+(* The same numbers of parameters as timm's coatnet_nano/0/1/2_rw_224 (sum of numel over
+   model.parameters()), so every layer has the right shape. *)
+VerificationTest[
+  CoAtNetParameterCount[CoAtNet[#]] & /@ {"CoAtNet-Nano-rw", "CoAtNet-0-rw", "CoAtNet-1-rw", "CoAtNet-2-rw"},
+  {15141244, 27435562, 41721502, 73868400}, TimeConstraint -> 300, TestID -> "rw-parameter-counts-match-timm"]
+
+VerificationTest[
+  Module[{net = NetInitialize @ CoAtNet["CoAtNet-Nano-rw", "InputSize" -> 64, "Classes" -> 5], p},
+    p = net[randomImage[{64, 64}]];
+    {Length[p], Abs[Total[p] - 1] < 10.^-4}],
+  {5, True}, TimeConstraint -> 300, TestID -> "rw-classifier-runs"]
+
+(* Biases only where timm has them; batch norms and layer norms with timm's epsilons. *)
+VerificationTest[
+  Module[{net = CoAtNet["CoAtNet-0-rw", "InputSize" -> 64]},
+    {Keys @ Information[NetExtract[net, {"stage1", 1, "project"}], "Arrays"],
+     Keys @ Information[NetExtract[net, {"stage3", 1, "shortcutProject"}], "Arrays"],
+     NetExtract[net, {"stage1", 1, "bn1", "Epsilon"}], NetExtract[net, {"stage3", 1, "norm1", "Epsilon"}]}],
+  {{{"Weights"}}, {{"Weights"}}, 10.^-5, 10.^-6}, SameTest -> (Max[Abs[Flatten[{#1[[3 ;;]] - #2[[3 ;;]]}]]] < 10.^-9 && #1[[;; 2]] === #2[[;; 2]] &),
+  TestID -> "rw-biases-and-epsilons"]
