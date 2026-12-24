@@ -758,6 +758,7 @@ CoAtNetParameterCount[net_] := Module[{all, fixed, running},
 
 (* The files are release assets of https://github.com/mtalafha90/CoAtNet-Weights.
    CIFAR-100: trained with Pretraining/Pretrain.wls; the numbers are from its summary.json.
+   CoAtNet-0-rw started from the ImageNet-1k network below, so it is under Apache 2.0 too.
    ImageNet-1k: timm's weights (Apache 2.0), converted with Pretraining/ConvertTimm.wls; the
    accuracies are timm's, on the 50,000 ImageNet validation images, from its
    results/results-imagenet.csv. *)
@@ -770,6 +771,14 @@ $pretrained = <|
     "Bytes" -> 94857440, "InputSize" -> 64, "Classes" -> 100,
     "HeldOutTop1" -> 0.7596, "HeldOutTop5" -> 0.9182,   (* on the 10,000 CIFAR-100 test images *)
     "Origin" -> "trained from scratch with this paclet"
+  |>,
+  {"CoAtNet-0-rw", "CIFAR-100"} -> <|
+    "URL" -> "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/coatnet-0-rw-cifar100-v1/CoAtNet-0-rw_CIFAR-100_128.wlnet",
+    "File" -> "CoAtNet-0-rw_CIFAR-100_128.wlnet",
+    "SHA256" -> "95391900dcebd79952595556748dab6525808ade843b995900dbe77584495c9a",
+    "Bytes" -> 107020472, "InputSize" -> 128, "Classes" -> 100,
+    "HeldOutTop1" -> 0.8969, "HeldOutTop5" -> 0.9822,   (* on the 10,000 CIFAR-100 test images *)
+    "Origin" -> "timm coatnet_0_rw_224.sw_in1k, fine-tuned with this paclet"
   |>,
   {"CoAtNet-Nano-rw", "ImageNet-1k"} -> <|
     "URL" -> $timmRelease <> "CoAtNet-Nano-rw_ImageNet-1k_224.wlnet", "File" -> "CoAtNet-Nano-rw_ImageNet-1k_224.wlnet",

@@ -43,7 +43,8 @@ notebook. Suggested text:
 > `CoAtNetPretrained` downloads files of 61 to 296 MB from
 > <https://github.com/mtalafha90/CoAtNet-Weights> the first time each network is
 > requested, and saves them in `$UserBaseDirectory/ApplicationData/CoAtNet/Pretrained`.
-> The ImageNet-1k weights come from the timm library under the Apache License 2.0.
+> The `-rw` weights come from the timm library under the Apache License 2.0; those
+> for CIFAR-100 were trained further.
 > The paclet's other functions do not download or save files themselves.
 
 ## Create the pages
