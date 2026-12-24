@@ -56,7 +56,11 @@ wolframscript -file DocumentationDraft/MakePages.wls
 wolframscript -file DocumentationDraft/MakePages.wls CoAtNetTrain Guide
 ```
 
-This works with the free Wolfram Engine. It fills in the templates of Wolfram's own
+`MakePages.wls Submission` writes `ResourceDefinition.nb`, the notebook for submitting the
+paclet to the Wolfram Paclet Repository, from `Submission.md` and Wolfram's own template.
+Make it again after changing `PacletInfo.wl`.
+
+All this works with the free Wolfram Engine. It fills in the templates of Wolfram's own
 Documentation Tools palette and evaluates every example, so the pages show real output.
 The first run also downloads MNIST, CIFAR-100 and two pretrained networks. Leave the
 placeholders `XXXX` in the notebooks: they mark sections that are not used, and the

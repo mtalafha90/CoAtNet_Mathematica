@@ -24,7 +24,7 @@ Do[
   MapIndexed[
     (Print[" example ", First[#2]]; runExample[#1]) &,
     StringCases[Import[file, "Text"], "```wolfram\n" ~~ Shortest[code__] ~~ "\n```" :> code]],
-  {file, FileNames["CoAtNet*.md", $here]}
+  {file, FileNames["CoAtNet*.md" | "Submission.md", $here]}
 ];
 Print["\nexamples with problems: ", $problems];
 Exit[If[$problems == 0, 0, 1]];

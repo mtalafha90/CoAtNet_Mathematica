@@ -4,6 +4,7 @@
 
      wolframscript -file DocumentationDraft/MakePages.wls                  (every page)
      wolframscript -file DocumentationDraft/MakePages.wls CoAtNet Guide    (only these)
+     wolframscript -file DocumentationDraft/MakePages.wls Submission       (the submission notebook)
 
    Each page starts from the template that Wolfram's Documentation Tools palette uses, and is
    filled in from its draft. Every example is evaluated, so the pages hold real output; the
@@ -237,7 +238,75 @@ guidePage[] := Module[{draft = sections[readDraft["Guide"], "##"], groups},
     h : Cell[_, "GuideRelatedLinksSection", ___] :> Cell[CellGroupData[{h, reference[blocks[draft["Reference"]][[1, 1]]]}, Open]]}
 ];
 
-save[nb_, path__] := Module[{file = FileNameJoin[{$root, "Documentation", "English", path}], object},
+(* ---- the submission notebook ---------------------------------------------------------- *)
+
+(* The text of Submission.md in the notebook that Wolfram's own generator makes from the paclet. *)
+submissionNotebook[] := Module[{draft = sections[readDraft["Submission"], "##"], copy, nb, names, items, ticked, picture},
+  Needs["PacletResource`" -> None];
+  (* a copy with only the paclet's own files, so that nothing else in this folder is listed *)
+  copy = CreateDirectory[];
+  Scan[CopyFile[FileNameJoin[{$root, #}], FileNameJoin[{copy, #}]] &, {"PacletInfo.wl", "LICENSE"}];
+  Scan[CopyDirectory[FileNameJoin[{$root, #}], FileNameJoin[{copy, #}]] &, {"Kernel", "Documentation"}];
+  nb = PacletResource`DefinitionNotebook`GeneratePacletDefinitionNotebook[PacletObject[File[copy]], <|"PublisherID" -> First[StringSplit[$paclet, "/"]]|>];
+  DeleteDirectory[copy, DeleteContents -> True];
+  If[!MatchQ[nb, _Notebook], fail["Wolfram's generator gave ", Short[nb]]];
+
+  names[key_] := Cases[blocks[draft[key]], bullet[b_] :> b];
+  items[key_] := textCell[#, "Item", "Submission"] & /@ names[key];
+  picture = Cell[BoxData[ToBoxes[headline[]]], "Output"];
+  nb = Fold[fillGroup, nb, {
+    "HeroImage" -> {picture},
+    "LongDescription" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[draft["Basic Description"]]),
+    "Details" -> noteCells[draft["Details"], "Submission"],
+    "Keywords" -> items["Keywords"],
+    "Source/Reference Citation" -> items["References"],
+    "Links" -> items["Links"],
+    "Author Notes" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[draft["Author Notes"]])}];
+
+  (* the examples, after the group that loads the paclet and in place of the template's own *)
+  nb = nb /. Cell[CellGroupData[{h : Cell[__, CellTags -> {___, "ExampleNotebook", ___}, ___], rest__}, o_], r___] :>
+    Cell[CellGroupData[Join[{h, FirstCase[{rest}, Cell[CellGroupData[{Cell[__, CellTags -> {___, "ExampleInitialization", ___}, ___], ___}, _], ___], fail["no initialization group"], Infinity]}, KeyValueMap[
+      withExamples[cell[#1, "Subsection"], exampleCells[#2, "Submission"] /. "ExampleText" -> "Text"] &, sections[draft["Examples"], "###"]]], o], r];
+
+  (* tick the boxes *)
+  ticked = Join[names["Categories"], names["Environments"], names["Disclosures"], {"Windows", "MacOSX", "Unix"}];
+  If[!SubsetQ[Cases[nb, CheckboxBox[_, {False, v_}, ___] :> v, Infinity], ticked], fail["unknown choice among ", ticked]];
+  nb = nb /. CheckboxBox[_, {False, v_}, a___] :> CheckboxBox[If[MemberQ[ticked, v], v, False], {False, v}, a];
+
+  (* the notebook belongs in the paclet's own folder, wherever that is *)
+  nb /. {
+    ("PacletDirectoryType" -> _) -> ("PacletDirectoryType" -> "Notebook"),
+    ("PacletDirectory" -> _String) :> Sequence[],
+    RowBox[{"PacletDirectoryLoad", "[", _, "]"}] :> RowBox[{"PacletDirectoryLoad", "[", RowBox[{"NotebookDirectory", "[", "]"}], "]"}],
+    "\"MyPublisherID`MyPaclet`\"" -> "\"" <> $context <> "\"",
+    Cell[c_, "MainGuideChooser", a___, TaggingRules -> _, b___] :> Cell[c, "MainGuideChooser", a,
+      TaggingRules -> {"MainGuidePageString" -> "Documentation/English/Guides/CoAtNet.nb", "Refreshing" -> False, "Relative" -> True}, b]}
+];
+
+(* Replaces what the template has under the heading with this tag. *)
+fillGroup[nb_, tag_ -> cells_] := Module[{new},
+  new = nb /. Cell[CellGroupData[{h : Cell[__, CellTags -> {___, tag, ___}, ___], ___}, o_], r___] :> Cell[CellGroupData[Prepend[cells, h], o], r];
+  If[new === nb, fail["the template has no section ", tag]]; new];
+
+(* The stages of CoAtNet-0 for a 224 x 224 image: the picture gets smaller, the channels more. *)
+headline[] := Module[{stages, side, x = 0, shapes},
+  stages = {{"image", 224, 3, Lighter[Gray, 0.55]}, {"stem", 112, 64, RGBColor["#8FB8DE"]}, {"convolution", 56, 96, RGBColor["#4C8BC9"]},
+    {"convolution", 28, 192, RGBColor["#2B69A8"]}, {"attention", 14, 384, RGBColor["#F0A04B"]}, {"attention", 7, 768, RGBColor["#D9742B"]}};
+  side[s_] := 0.42 Log2[s / 3.5];
+  shapes = Table[With[{h = side[s[[2]]], d = 0.1 Log2[s[[3]]], x0 = x},
+    x += h + d + 0.75;
+    {EdgeForm[{White, AbsoluteThickness[1]}],
+     Lighter[s[[4]], 0.35], Polygon[{{x0, h/2}, {x0 + h, h/2}, {x0 + h + d, h/2 + d}, {x0 + d, h/2 + d}}],
+     Darker[s[[4]], 0.2], Polygon[{{x0 + h, h/2}, {x0 + h + d, h/2 + d}, {x0 + h + d, -h/2 + d}, {x0 + h, -h/2}}],
+     s[[4]], Rectangle[{x0, -h/2}, {x0 + h, h/2}],
+     Text[Style[s[[1]], 13, GrayLevel[0.2], FontFamily -> "Source Sans Pro"], {x0 + (h + d)/2, -1.75}],
+     Text[Style[Row[{s[[2]], " \[Times] ", s[[2]], " \[Times] ", s[[3]]}], 10, GrayLevel[0.45], FontFamily -> "Source Sans Pro"], {x0 + (h + d)/2, -2.1}]}],
+    {s, stages}];
+  Graphics[shapes, ImageSize -> 700, Background -> White, PlotRangePadding -> 0.3]];
+
+(* ---- saving ---------------------------------------------------------------------------- *)
+
+save[nb_, path__] := Module[{file = FileNameJoin[{$root, path}], object},
   Quiet @ CreateDirectory[DirectoryName[file]];
   object = NotebookPut[nb];
   NotebookSave[object, file]; NotebookClose[object];
@@ -246,13 +315,15 @@ save[nb_, path__] := Module[{file = FileNameJoin[{$root, "Documentation", "Engli
 
 wanted = Rest[$ScriptCommandLine];
 If[wanted === {}, wanted = Append[$functions, "Guide"]];
-If[!SubsetQ[Append[$functions, "Guide"], wanted], fail["the pages are ", Append[$functions, "Guide"]]];
+If[!SubsetQ[Join[$functions, {"Guide", "Submission"}], wanted], fail["the pages are ", Join[$functions, {"Guide", "Submission"}]]];
 
 UsingFrontEnd @ Do[
   SeedRandom[name];   (* cell IDs that stay the same *)
-  If[name === "Guide",
-    save[guidePage[], "Guides", "CoAtNet.nb"],
-    save[functionPage[name], "ReferencePages", "Symbols", name <> ".nb"]],
+  Switch[name,
+    "Submission", save[submissionNotebook[], "ResourceDefinition.nb"],
+    "Guide",
+    save[guidePage[], "Documentation", "English", "Guides", "CoAtNet.nb"],
+    _, save[functionPage[name], "Documentation", "English", "ReferencePages", "Symbols", name <> ".nb"]],
   {name, wanted}];
 
 End[];
