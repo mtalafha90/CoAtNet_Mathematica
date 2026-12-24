@@ -19,9 +19,10 @@
 | `"CoAtNet-1-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 83.6% top-1, 96.4% top-5 | 167.8 MB | timm `coatnet_1_rw_224.sw_in1k` |
 | `"CoAtNet-2-rw"`, `"ImageNet-1k"` | 224 x 224 images, 1,000 classes | 86.6% top-1, 97.9% top-5 | 296.4 MB | timm `coatnet_2_rw_224.sw_in12k_ft_in1k` |
 
-- The CIFAR-100 network was trained with `Pretraining/Pretrain.wls` in the paclet's source repository. Its accuracy is measured on the 10,000 CIFAR-100 test images, which were not used for training or for choosing settings. CIFAR-100 images are 32 x 32 pixels, so these weights suit small images, or serve as a starting point for further training.
+- The CIFAR-100 network was trained with `Pretraining/Pretrain.wls` in the paclet's source repository. Its accuracy is measured on the 10,000 CIFAR-100 test images. These were not used to adjust the weights, but they were used to choose the best of the 100 training rounds, so the accuracy on completely new images may be slightly lower. CIFAR-100 images are 32 x 32 pixels, so these weights suit small images, or serve as a starting point for further training.
 - The ImageNet-1k networks hold the weights of the PyTorch library timm (trained by Ross Wightman, Apache 2.0 licence), converted with `Pretraining/ConvertTimm.wls`; the converted networks give the same outputs as timm's to within `2*10^-5`. They use the `-rw` variants, which reproduce timm's design rather than the paper's (see `CoAtNetVariants`). CoAtNet-2-rw was first trained on the larger ImageNet-12k and then on ImageNet-1k.
-- The ImageNet-1k accuracies are timm's, on the 50,000 ImageNet validation images, which timm resizes and then centre-crops to 224 x 224. The networks here resize the whole image without cropping, so their accuracy may differ slightly.
+- The ImageNet-1k accuracies are timm's, on the 50,000 ImageNet validation images, which timm resizes and then centre-crops to 224 x 224. The networks here stretch the whole image to 224 x 224 without cropping, which distorts images that are not square, so their accuracy may differ. Crop such images to a square first.
+- ImageNet was released for non-commercial research only. The author of timm advises users to assume that this also applies to weights trained on it, and to take legal advice before using them in a commercial product.
 - The ImageNet-1k networks output one of the 1,000 ImageNet class names, such as `"tench"` or `"baboon"`.
 - The following option can be given:
 

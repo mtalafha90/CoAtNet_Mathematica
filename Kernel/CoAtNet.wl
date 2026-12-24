@@ -274,7 +274,7 @@ attentionHead[d_Integer, n_Integer] := NetGraph[
    each 2-D offset between a query and a key, a table {heads, 2h - 1, 2w - 1}, and the
    bias of query (i1, j1) and key (i2, j2) is table[[head, i1 - i2 + h, j1 - j2 + w]].
    Wolfram has no gather layer, so the lookup is done exactly as two products with fixed
-   one-hot arrays, first over rows and then over columns. The table starts at zero. *)
+   one-hot arrays, first over rows and then over columns. *)
 relativeBias[heads_Integer, {h_Integer, w_Integer}] := NetGraph[
   <|
     "table" -> NetArrayLayer["Output" -> {heads, 2 h - 1, 2 w - 1}],                        (* learned *)

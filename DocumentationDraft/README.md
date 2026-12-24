@@ -35,6 +35,17 @@ skipped. To run those too:
 wolframscript -file DocumentationDraft/CheckExamples.wls all
 ```
 
+## Text for the "Disclosures" section
+
+Wolfram asks for effects outside the paclet to be listed in the definition
+notebook. Suggested text:
+
+> `CoAtNetPretrained` downloads files of 61 to 296 MB from
+> <https://github.com/mtalafha90/CoAtNet-Weights> the first time each network is
+> requested, and saves them in `$UserBaseDirectory/ApplicationData/CoAtNet/Pretrained`.
+> The ImageNet-1k weights come from the timm library under the Apache License 2.0.
+> The paclet's other functions do not download or save files themselves.
+
 ## Create the pages
 
 1. Rename the paclet to `PublisherID/CoAtNet` first, so that the pages are

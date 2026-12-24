@@ -178,13 +178,20 @@ The ImageNet-1k networks carry the weights of timm's `coatnet_nano_rw_224.sw_in1
 `coatnet_2_rw_224.sw_in12k_ft_in1k` (trained by Ross Wightman; Apache 2.0),
 converted with `Pretraining/ConvertTimm.wls`. Their accuracies are timm's, on the
 50,000 ImageNet validation images, with timm's preprocessing: resize, then a
-centre crop of 95% (90% for Nano). The Wolfram networks' image encoder resizes the
-whole image to 224 x 224 without cropping, so their accuracy may differ slightly;
-crop first (`ImageCrop`) to match. The output is one of the 1,000 ImageNet class
-names, e.g. `"tench"` or `"baboon"`.
+centre crop of 95% (90% for Nano). The Wolfram networks' image encoder stretches the
+whole image to 224 x 224 without cropping. This distorts images that are not square,
+so the accuracy may differ; crop first (`ImageCrop`) to match. The output is one of
+the 1,000 ImageNet class names, e.g. `"tench"` or `"baboon"`.
+
+**Before commercial use of the ImageNet-1k networks:** ImageNet was released for
+non-commercial research only. The author of [timm](https://github.com/huggingface/pytorch-image-models#licenses) advises users to assume that this
+also applies to weights trained on it, and to take legal advice before using them
+in a commercial product.
 
 The CIFAR-100 network was trained from scratch with `Pretraining/Pretrain.wls`.
-Its accuracy is on the 10,000 CIFAR-100 test images, which were used only to report it. CIFAR-100
+Its accuracy is on the 10,000 CIFAR-100 test images. These images were not used to
+adjust the weights, but they were used to choose the best of the 100 training
+rounds, so the accuracy on completely new images may be slightly lower. CIFAR-100
 images are 32 x 32, so these weights suit small images, or a start for further
 training; they do not replace weights trained on ImageNet. To use them for your
 own labels, replace `{"head", "classifier"}` and the output decoder with
@@ -205,6 +212,10 @@ writes `log.txt`, the final `.wlnet` and `summary.json` with the accuracy and
 checksum. `--resume` continues from the last checkpoint. `--data` can also be a
 folder with `train/` and `val/` subfolders of class folders, the usual ImageNet
 layout; that path is written but has not been run on ImageNet.
+
+The script saves the network from the last round, so the held-out images do not
+influence it. The published CIFAR-100 network was made with an earlier version of
+the script, which saved the round that did best on the held-out images.
 
 The CIFAR-100 run took 2 hours 39 minutes on an RTX A4500 laptop GPU (1.6 minutes
 per pass at 64 x 64). One pass over ImageNet-1K at 224 x 224 would take about
@@ -265,8 +276,7 @@ They build, train, resize and count parameters like the other variants.
   `(2h - 1) x (2w - 1)`, and adds it to the attention score, so the bias is
   translation invariant. Wolfram has no gather layer, so the lookup is done
   exactly as two products with fixed one-hot arrays (rows, then columns). Those
-  selection arrays have a learning rate multiplier of 0; the table is learned and
-  starts at zero.
+  selection arrays have a learning rate multiplier of 0; the table is learned.
 * **Stochastic depth** (`"StochasticDepth" -> p`): in training, each block's
   residual branch is dropped for a random share of the images and otherwise
   scaled by `1 / (1 - rate)`; in evaluation nothing changes. The rate rises
@@ -313,12 +323,20 @@ CoAtNet-Nano network on simple made-up images.
 
 ## Not included
 
-* **ImageNet weights for the paper's variants.** No one has published weights
-  for the paper's exact design; the ImageNet weights above are for timm's `-rw`
-  variants.
+* **ImageNet weights for the paper's variants.** The paper's authors have not
+  released their weights. The ImageNet weights above are for timm's `-rw`
+  variants. Weights from other reproductions of the paper are not included.
 * Decoupled weight decay, mixed precision options and data
   augmentation: use `NetTrain`'s own options and your own image pipeline.
 
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+The `-rw` variants follow the design of `maxxvit.py` in
+[timm](https://github.com/huggingface/pytorch-image-models) (Copyright 2022 Ross
+Wightman, Apache License 2.0). The ImageNet-1k weights that `CoAtNetPretrained`
+downloads are under the Apache License 2.0, not MIT. See
+[CoAtNet-Weights](https://github.com/mtalafha90/CoAtNet-Weights) for the licence
+and notice, and [Pretrained networks](#pretrained-networks) for the limits on
+commercial use.

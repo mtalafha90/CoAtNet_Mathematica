@@ -152,7 +152,9 @@ If[Head[result] =!= NetTrainResultsObject, fail["training failed: ", result]];
 
 (* ---- final network and summary ---------------------------------------------------------- *)
 
-trained = result["TrainedNet"];
+(* The network after the last round. "TrainedNet" would be the round that did best on the
+   held-out images, and its accuracy on those same images would then be slightly too high. *)
+trained = result["FinalNet"];
 name = StringRiffle[{opt["variant"], If[StringQ[opt["data"]] && StringFreeQ[opt["data"], "/"], opt["data"], FileBaseName[opt["data"]]], ToString[size]}, "_"];
 file = FileNameJoin[{out, name <> ".wlnet"}];
 Export[file, trained];
