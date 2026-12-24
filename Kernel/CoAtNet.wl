@@ -83,7 +83,22 @@ $variants = <|
   "CoAtNet-2" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {128, 128, 256, 512, 1024}|>,
   "CoAtNet-3" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {192, 192, 384, 768, 1536}|>,
   "CoAtNet-4" -> <|"Blocks" -> {2, 2, 12, 28, 2}, "Channels" -> {192, 192, 384, 768, 1536}|>,
-  "CoAtNet-Nano" -> <|"Blocks" -> {2, 1, 1, 1, 1}, "Channels" -> {16, 16, 32, 64, 128}|>
+  "CoAtNet-Nano" -> <|"Blocks" -> {2, 1, 1, 1, 1}, "Channels" -> {16, 16, 32, 64, 128}|>,
+  (* The "-rw" variants reproduce the CoAtNet networks of the PyTorch library timm
+     (coatnet_*_rw_224, by Ross Wightman), so that its ImageNet weights can be loaded; see
+     CoAtNetPretrained. They are not the paper's design: see "timm 'rw' variants" below. *)
+  "CoAtNet-Nano-rw" -> <|"Blocks" -> {2, 3, 4, 6, 3}, "Channels" -> {64, 64, 128, 256, 512}, "StemWidth" -> 32,
+    "Style" -> "timm-rw", "PreNormActivation" -> False, "StrideMode" -> "Pool", "SqueezeEarly" -> False,
+    "SqueezeActivation" -> "SiLU", "OutputBias" -> True, "ShortcutBias" -> True|>,
+  "CoAtNet-0-rw" -> <|"Blocks" -> {2, 2, 3, 7, 2}, "Channels" -> {64, 96, 192, 384, 768}, "StemWidth" -> 32,
+    "Style" -> "timm-rw", "PreNormActivation" -> True, "StrideMode" -> "Pool", "SqueezeEarly" -> True,
+    "SqueezeActivation" -> "ReLU", "OutputBias" -> False, "ShortcutBias" -> False|>,
+  "CoAtNet-1-rw" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {64, 96, 192, 384, 768}, "StemWidth" -> 32,
+    "Style" -> "timm-rw", "PreNormActivation" -> True, "StrideMode" -> "Depthwise", "SqueezeEarly" -> True,
+    "SqueezeActivation" -> "ReLU", "OutputBias" -> False, "ShortcutBias" -> False|>,
+  "CoAtNet-2-rw" -> <|"Blocks" -> {2, 2, 6, 14, 2}, "Channels" -> {128, 128, 256, 512, 1024}, "StemWidth" -> 64,
+    "Style" -> "timm-rw", "PreNormActivation" -> True, "StrideMode" -> "Depthwise", "SqueezeEarly" -> False,
+    "SqueezeActivation" -> "SiLU", "OutputBias" -> False, "ShortcutBias" -> True|>
 |>;
 
 $defaults = <|
@@ -92,14 +107,23 @@ $defaults = <|
   "Expansion" -> 4,                  (* MBConv inner width, times the block's output channels *)
   "SqueezeRatio" -> 0.25,            (* squeeze-and-excitation width, times the block's input channels *)
   "MLPRatio" -> 4,                   (* Transformer feed-forward width, times the channels *)
-  "Pooling" -> Mean                  (* 2 x 2 pooling used when a stage halves the size *)
+  "Pooling" -> Mean,                 (* 2 x 2 pooling used when a stage halves the size *)
+  "Style" -> "Paper",                (* "Paper", or "timm-rw" for the timm-compatible variants *)
+  "ImageNormalization" -> {{0.485, 0.456, 0.406}, {0.229, 0.224, 0.225}}   (* RGB mean and standard deviation *)
+|>;
+
+(* Settings shared by all "timm-rw" variants; their own keys are in $variants. *)
+$rwDefaults = <|
+  "ImageNormalization" -> {{0.5, 0.5, 0.5}, {0.5, 0.5, 0.5}},
+  "BatchNormEpsilon" -> 10.^-5, "LayerNormEpsilon" -> 10.^-6
 |>;
 
 CoAtNetVariants[] := Keys[$variants];
 
 CoAtNetConfig[name_String, changes___Rule] := If[
   KeyExistsQ[$variants, name],
-  Join[$defaults, $variants[name], <|"Name" -> name|>, Association[{changes}]],
+  Join[$defaults, If[$variants[name, "Style"] === "timm-rw", $rwDefaults, <||>], $variants[name],
+    <|"Name" -> name|>, Association[{changes}]],
   Message[CoAtNet::variant, name, Keys[$variants]]; $Failed
 ];
 
@@ -336,6 +360,140 @@ transformerBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_,
 ];
 
 (* ---------------------------------------------------------------------------------- *)
+(* timm "rw" variants                                                                    *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* These blocks follow timm's maxxvit.py (MbConvBlock, TransformerBlock2d, Attention2d with
+   rel_pos_type "bias") layer for layer, so that its weights carry over unchanged. They
+   differ from the paper's blocks above:
+     - MBConv: SiLU; the inner width is 4 times the input (not output) channels; the
+       pre-norm may be followed by SiLU; the size halves by 2 x 2 average pooling before the
+       1x1 expansion ("Pool") or by the stride of the depthwise convolution ("Depthwise");
+       squeeze-and-excitation may come before the second batch norm, may use ReLU, and is a
+       quarter of the inner width; convolutions have no biases except where configured.
+     - Transformer: attention keeps the input width (cin / 32 heads), with one 1x1
+       convolution for queries, keys and values together, and its output projection widens
+       to cout; layer norms use epsilon 10^-6, batch norms 10^-5.
+   Layers are named after the timm modules they replace. *)
+
+rwActivation["SiLU"] := silu[];
+rwActivation["ReLU"] := ElementwiseLayer[Ramp];
+
+rwConv[n_, k_, bias_, opts___] := ConvolutionLayer[n, {k, k}, opts, If[TrueQ[bias], Nothing, "Biases" -> None]];
+
+rwBatchNorm[cfg_] := BatchNormalizationLayer["Epsilon" -> cfg["BatchNormEpsilon"]];
+
+squeezeExciteRW[c_Integer, hidden_Integer, {h_Integer, w_Integer}, act_String] := NetGraph[
+  <|
+    "squeeze" -> AggregationLayer[Mean, 2 ;; All],
+    "fc1" -> LinearLayer[hidden],
+    "act" -> rwActivation[act],
+    "fc2" -> LinearLayer[c],
+    "gate" -> ElementwiseLayer[LogisticSigmoid],
+    "spread" -> ReplicateLayer[{h, w}, 2],
+    "scale" -> ThreadingLayer[Times]
+  |>,
+  {NetPort["Input"] -> "squeeze" -> "fc1" -> "act" -> "fc2" -> "gate" -> "spread", {NetPort["Input"], "spread"} -> "scale"},
+  "Input" -> {c, h, w}
+];
+
+(* x -> preNorm (-> SiLU) (-> pool) -> 1x1 expand -> BN -> SiLU -> 3x3 depthwise (-> SE)
+     -> BN -> SiLU (-> SE) -> 1x1 project, plus the input, or 2 x 2 average pooling (and a
+   1x1 projection if the width changes) when the size halves. *)
+mbconvBlockRW[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, cfg_Association, drop_ : 0] := Module[
+  {mid, se, ho, wo, pool, dwStride, act, layers, chain, branch, edges},
+  mid = cin * cfg["Expansion"];
+  se = Floor[cfg["SqueezeRatio"] mid];
+  {ho, wo} = {h, w} / stride;
+  pool = stride == 2 && cfg["StrideMode"] === "Pool";
+  dwStride = If[cfg["StrideMode"] === "Depthwise", stride, 1];
+  act = rwActivation["SiLU"];
+  layers = <|
+    "preNorm" -> rwBatchNorm[cfg],
+    If[TrueQ[cfg["PreNormActivation"]], "preAct" -> act, Nothing],
+    If[pool, "down" -> halve[Mean], Nothing],
+    "expand" -> rwConv[mid, 1, False],
+    "bn1" -> rwBatchNorm[cfg], "act1" -> act,
+    "depthwise" -> rwConv[mid, 3, False, "Stride" -> dwStride, "PaddingSize" -> 1, "ChannelGroups" -> mid],
+    If[TrueQ[cfg["SqueezeEarly"]], "se" -> squeezeExciteRW[mid, se, {ho, wo}, cfg["SqueezeActivation"]], Nothing],
+    "bn2" -> rwBatchNorm[cfg], "act2" -> act,
+    If[TrueQ[cfg["SqueezeEarly"]], Nothing, "se" -> squeezeExciteRW[mid, se, {ho, wo}, cfg["SqueezeActivation"]]],
+    "project" -> rwConv[cout, 1, cfg["OutputBias"]],
+    "add" -> ThreadingLayer[Plus]
+  |>;
+  chain = Prepend[Most[Keys[layers]], NetPort["Input"]];   (* every layer but "add", in order *)
+  edges = {Fold[Rule[#2, #1] &, Reverse[chain]]};
+  branch = withDropPath[{layers, edges}, "project", "dropPath", drop, {cout, ho, wo}];
+  Which[
+    stride == 2 && cin =!= cout,
+      layers = Join[layers, <|"shortcutPool" -> halve[Mean], "shortcutProject" -> rwConv[cout, 1, cfg["OutputBias"]]|>];
+      AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
+      AppendTo[edges, {branch, "shortcutProject"} -> "add"],
+    stride == 2,   (* same width: pooling only *)
+      layers["shortcutPool"] = halve[Mean];
+      AppendTo[edges, NetPort["Input"] -> "shortcutPool"];
+      AppendTo[edges, {branch, "shortcutPool"} -> "add"],
+    True,
+      AppendTo[edges, {branch, NetPort["Input"]} -> "add"]
+  ];
+  NetGraph[layers, edges, "Input" -> {cin, h, w}]
+];
+
+(* Attention over a {cin, h, w} tensor with cin / d heads. "qkv" gives each head's query,
+   key and value one after the other, the layout attentionHead expects. *)
+relativeAttentionRW[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer] := Module[
+  {n = h w, heads = cin / d},
+  NetGraph[
+    <|
+      "qkv" -> conv1x1[3 cin],
+      "split" -> ReshapeLayer[{heads, 3 d, n}],
+      "bias" -> relativeBias[heads, {h, w}],
+      "stack" -> CatenateLayer[2],
+      "heads" -> NetMapOperator[attentionHead[d, n]],
+      "merge" -> ReshapeLayer[{cin, h, w}],
+      "output" -> conv1x1[cout]
+    |>,
+    {NetPort["Input"] -> "qkv" -> "split", {"split", "bias"} -> "stack" -> "heads" -> "merge" -> "output"},
+    "Input" -> {cin, h, w}
+  ]
+];
+
+transformerBlockRW[cin_Integer, cout_Integer, {h_Integer, w_Integer}, downsample_, cfg_Association, drop_ : 0] := Module[
+  {ho, wo, norm, layers, edges, attention, mlp},
+  {ho, wo} = If[downsample, {h, w} / 2, {h, w}];
+  norm[] := NormalizationLayer[1, 1, "Epsilon" -> cfg["LayerNormEpsilon"]];
+  layers = <|
+    "norm1" -> norm[],
+    "attention" -> relativeAttentionRW[cin, cout, {ho, wo}, cfg["HeadDimension"]],
+    "add1" -> ThreadingLayer[Plus],
+    "norm2" -> norm[],
+    "mlp" -> NetChain[{conv1x1[cout cfg["MLPRatio"]], gelu[], conv1x1[cout]}],
+    "add2" -> ThreadingLayer[Plus]
+  |>;
+  edges = {};
+  attention = withDropPath[{layers, edges}, "attention", "dropPath1", drop, {cout, ho, wo}];
+  mlp = withDropPath[{layers, edges}, "mlp", "dropPath2", drop, {cout, ho, wo}];
+  If[downsample,
+    layers = Join[layers, <|"attentionPool" -> halve[Mean], "shortcutPool" -> halve[Mean],
+                            "shortcutProject" -> rwConv[cout, 1, cfg["ShortcutBias"]]|>];
+    AppendTo[edges, NetPort["Input"] -> "norm1" -> "attentionPool" -> "attention"];
+    AppendTo[edges, NetPort["Input"] -> "shortcutPool" -> "shortcutProject"];
+    AppendTo[edges, {attention, "shortcutProject"} -> "add1"],
+    AppendTo[edges, NetPort["Input"] -> "norm1" -> "attention"];
+    AppendTo[edges, {attention, NetPort["Input"]} -> "add1"]
+  ];
+  AppendTo[edges, "add1" -> "norm2" -> "mlp"];
+  AppendTo[edges, {mlp, "add1"} -> "add2"];
+  NetGraph[layers, edges, "Input" -> {cin, h, w}]
+];
+
+(* conv 3x3 stride 2 -> BN -> SiLU -> conv 3x3, without biases. *)
+stemRW[cin_Integer, {mid_Integer, c_Integer}, {h_Integer, w_Integer}, cfg_] := NetChain[
+  {rwConv[mid, 3, False, "Stride" -> 2, "PaddingSize" -> 1], rwBatchNorm[cfg], silu[], rwConv[c, 3, False, "PaddingSize" -> 1]},
+  "Input" -> {cin, h, w}
+];
+
+(* ---------------------------------------------------------------------------------- *)
 (* Stem, stages, head                                                                    *)
 (* ---------------------------------------------------------------------------------- *)
 
@@ -350,14 +508,17 @@ stem[cin_Integer, c_Integer, count_Integer, {h_Integer, w_Integer}] := NetChain[
 
 (* One stage: the first block halves the size and changes the width. drops gives each
    block's stochastic depth rate. *)
-stage["C", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := NetChain[
-  Table[If[b == 1, mbconvBlock[cin, cout, {h, w}, 2, cfg, drops[[b]]], mbconvBlock[cout, cout, {h, w} / 2, 1, cfg, drops[[b]]]],
-    {b, blocks}]
+rwQ[cfg_] := cfg["Style"] === "timm-rw";
+
+stage["C", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := With[{block = If[rwQ[cfg], mbconvBlockRW, mbconvBlock]},
+  NetChain[
+    Table[If[b == 1, block[cin, cout, {h, w}, 2, cfg, drops[[b]]], block[cout, cout, {h, w} / 2, 1, cfg, drops[[b]]]],
+      {b, blocks}]]
 ];
-stage["T", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := NetChain[
-  Table[If[b == 1, transformerBlock[cin, cout, {h, w}, True, cfg, drops[[b]]],
-    transformerBlock[cout, cout, {h, w} / 2, False, cfg, drops[[b]]]],
-    {b, blocks}]
+stage["T", cin_, cout_, blocks_, {h_, w_}, cfg_, drops_List] := With[{block = If[rwQ[cfg], transformerBlockRW, transformerBlock]},
+  NetChain[
+    Table[If[b == 1, block[cin, cout, {h, w}, True, cfg, drops[[b]]], block[cout, cout, {h, w} / 2, False, cfg, drops[[b]]]],
+      {b, blocks}]]
 ];
 
 (* Stochastic depth rates of the blocks of S1-S4, rising linearly from 0 at the first block
@@ -367,18 +528,17 @@ dropRates[rate_, blocks_List] := Module[{n = Total[blocks], all},
   TakeList[all, blocks]
 ];
 
-imageEncoder[channels_, {h_, w_}] := Which[
+imageEncoder[channels_, {h_, w_}, {mean_, sd_}] := Which[
   channels == 3,
-    NetEncoder[{"Image", {w, h}, "ColorSpace" -> "RGB",
-      "MeanImage" -> {0.485, 0.456, 0.406}, "VarianceImage" -> {0.229, 0.224, 0.225}^2}],
+    NetEncoder[{"Image", {w, h}, "ColorSpace" -> "RGB", "MeanImage" -> mean, "VarianceImage" -> sd^2}],
   channels == 1,
     NetEncoder[{"Image", {w, h}, "ColorSpace" -> "Grayscale", "MeanImage" -> {0.5}, "VarianceImage" -> {0.25}}],
   True, None
 ];
 
-head[c_Integer, {h_Integer, w_Integer}, mode_String, classes_, multiLabel_, dropout_] := Module[{n, layers},
+head[c_Integer, {h_Integer, w_Integer}, mode_String, classes_, multiLabel_, dropout_, cfg_] := Module[{n, layers},
   n = If[ListQ[classes], Length[classes], classes];
-  layers = <|"norm" -> channelNorm[]|>;
+  layers = <|"norm" -> If[rwQ[cfg], NormalizationLayer[1, 1, "Epsilon" -> cfg["LayerNormEpsilon"]], channelNorm[]]|>;
   If[mode =!= "FeatureMap", layers["pool"] = AggregationLayer[Mean, 2 ;; All]];
   If[MemberQ[{"Classifier", "Logits"}, mode],
     If[dropout > 0, layers["dropout"] = DropoutLayer[dropout]];
@@ -431,7 +591,9 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
   (* With "InputSize" -> 32, stage 4 has one position: its attention softmax is the constant 1
      and attention passes the values through, which is correct. SoftmaxLayer warns about it. *)
   Quiet[
-    layers = <|"stem" -> stem[cin, channels[[1]], blocks[[1]], {h, w}]|>;
+    layers = <|"stem" -> If[rwQ[cfg],
+      stemRW[cin, {cfg["StemWidth"], channels[[1]]}, {h, w}, cfg],
+      stem[cin, channels[[1]], blocks[[1]], {h, w}]]|>;
     size = {h, w} / 2; prev = channels[[1]];
     drops = dropRates[depth, Rest[blocks]];
     Do[
@@ -439,9 +601,9 @@ CoAtNet[cfg0_Association, opts : OptionsPattern[]] := Module[
       size = size / 2; prev = channels[[s + 1]],
       {s, 4}
     ];
-    layers["head"] = head[prev, size, mode, classes, OptionValue["MultiLabel"], OptionValue["Dropout"]];
+    layers["head"] = head[prev, size, mode, classes, OptionValue["MultiLabel"], OptionValue["Dropout"], cfg];
 
-    encoder = Replace[OptionValue["Encoder"], Automatic :> imageEncoder[cin, {h, w}]];
+    encoder = Replace[OptionValue["Encoder"], Automatic :> imageEncoder[cin, {h, w}, cfg["ImageNormalization"]]];
     decoder = If[mode === "Classifier" && ListQ[classes] && !TrueQ[OptionValue["MultiLabel"]],
       NetDecoder[{"Class", classes}], Automatic];
     If[decoder === Automatic,
@@ -594,15 +756,45 @@ CoAtNetParameterCount[net_] := Module[{all, fixed, running},
 (* Pretrained networks                                                                   *)
 (* ---------------------------------------------------------------------------------- *)
 
-(* Made with Pretraining/Pretrain.wls; the numbers are from its summary.json. The files are
-   release assets of https://github.com/mtalafha90/CoAtNet-Weights. *)
+(* The files are release assets of https://github.com/mtalafha90/CoAtNet-Weights.
+   CIFAR-100: trained with Pretraining/Pretrain.wls; the numbers are from its summary.json.
+   ImageNet-1k: timm's weights (Apache 2.0), converted with Pretraining/ConvertTimm.wls; the
+   accuracies are timm's, on the 50,000 ImageNet validation images, from its
+   results/results-imagenet.csv. *)
+$timmRelease = "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/timm-coatnet-rw-v1/";
 $pretrained = <|
   {"CoAtNet-0", "CIFAR-100"} -> <|
     "URL" -> "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/coatnet-0-cifar100-v1/CoAtNet-0_CIFAR-100_64.wlnet",
     "File" -> "CoAtNet-0_CIFAR-100_64.wlnet",
     "SHA256" -> "0daee8f4274aee75be2cee9f593aa1b4a7fa35454ecde9477fa0aef6fbe2de5f",
     "Bytes" -> 94857440, "InputSize" -> 64, "Classes" -> 100,
-    "HeldOutTop1" -> 0.7596, "HeldOutTop5" -> 0.9182   (* on the 10,000 CIFAR-100 test images *)
+    "HeldOutTop1" -> 0.7596, "HeldOutTop5" -> 0.9182,   (* on the 10,000 CIFAR-100 test images *)
+    "Origin" -> "trained from scratch with this paclet"
+  |>,
+  {"CoAtNet-Nano-rw", "ImageNet-1k"} -> <|
+    "URL" -> $timmRelease <> "CoAtNet-Nano-rw_ImageNet-1k_224.wlnet", "File" -> "CoAtNet-Nano-rw_ImageNet-1k_224.wlnet",
+    "SHA256" -> "fca55f518e12bb084d421bd36db0aaa0a124622c63d0d4ac7a7ade89672c58e7",
+    "Bytes" -> 61011144, "InputSize" -> 224, "Classes" -> 1000,
+    "HeldOutTop1" -> 0.81704, "HeldOutTop5" -> 0.95650, "Origin" -> "timm coatnet_nano_rw_224.sw_in1k"
+  |>,
+  {"CoAtNet-0-rw", "ImageNet-1k"} -> <|
+    "URL" -> $timmRelease <> "CoAtNet-0-rw_ImageNet-1k_224.wlnet", "File" -> "CoAtNet-0-rw_ImageNet-1k_224.wlnet",
+    "SHA256" -> "0b363aaf12262c6200a039d4e90cf7b1635e1d139baff3025c7a4190e46b7cfe",
+    "Bytes" -> 110211056, "InputSize" -> 224, "Classes" -> 1000,
+    "HeldOutTop1" -> 0.82396, "HeldOutTop5" -> 0.95844, "Origin" -> "timm coatnet_0_rw_224.sw_in1k"
+  |>,
+  {"CoAtNet-1-rw", "ImageNet-1k"} -> <|
+    "URL" -> $timmRelease <> "CoAtNet-1-rw_ImageNet-1k_224.wlnet", "File" -> "CoAtNet-1-rw_ImageNet-1k_224.wlnet",
+    "SHA256" -> "5824cbbc80138b2d035d23d1a5182557d36a66ee8112288640558b8c4ea34dbe",
+    "Bytes" -> 167751632, "InputSize" -> 224, "Classes" -> 1000,
+    "HeldOutTop1" -> 0.83620, "HeldOutTop5" -> 0.96382, "Origin" -> "timm coatnet_1_rw_224.sw_in1k"
+  |>,
+  {"CoAtNet-2-rw", "ImageNet-1k"} -> <|
+    "URL" -> $timmRelease <> "CoAtNet-2-rw_ImageNet-1k_224.wlnet", "File" -> "CoAtNet-2-rw_ImageNet-1k_224.wlnet",
+    "SHA256" -> "416b50a69d880b6ad3e120569988c024a843d3bcd0768606c6c4757f60faf861",
+    "Bytes" -> 296369792, "InputSize" -> 224, "Classes" -> 1000,
+    "HeldOutTop1" -> 0.86582, "HeldOutTop5" -> 0.97896,
+    "Origin" -> "timm coatnet_2_rw_224.sw_in12k_ft_in1k (pretrained on ImageNet-12k)"
   |>
 |>;
 
@@ -612,7 +804,8 @@ Options[CoAtNetPretrained] = {"Source" -> Automatic};   (* Automatic, a URL or a
 
 CoAtNetPretrained[] := Dataset @ KeyValueMap[
   <|"Variant" -> #1[[1]], "Data" -> #1[[2]], "InputSize" -> #2["InputSize"], "Classes" -> #2["Classes"],
-    "Top1" -> #2["HeldOutTop1"], "Top5" -> #2["HeldOutTop5"], "MB" -> Round[#2["Bytes"] / 10.^6, 0.1]|> &,
+    "Top1" -> #2["HeldOutTop1"], "Top5" -> #2["HeldOutTop5"], "MB" -> Round[#2["Bytes"] / 10.^6, 0.1],
+    "Origin" -> #2["Origin"]|> &,
   $pretrained];
 
 CoAtNetPretrained[variant_String, data_String, OptionsPattern[]] := Module[{entry, source, file},

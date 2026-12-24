@@ -18,7 +18,7 @@ documentation, and they are not part of the built paclet.
 
 ## Check the examples first
 
-All 47 examples, including those that need a download (MNIST and the pretrained network), run without
+All 48 examples, including those that need a download (MNIST and the pretrained networks), run without
 problems under Wolfram Engine 15.0, and their results match the "Expected" lines.
 
 From the repository root:

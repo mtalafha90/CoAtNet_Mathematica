@@ -18,7 +18,9 @@ S4  Transformer                                          size / 32
 head             norm, average pool, classifier
 ```
 
-Written from scratch; no other code or trained weights are used.
+The paper's variants are written from scratch. The `-rw` variants reproduce
+the CoAtNet networks of the PyTorch library [timm](https://github.com/huggingface/pytorch-image-models),
+so that its ImageNet weights can be used (see [Pretrained networks](#pretrained-networks)).
 
 ## Install
 
@@ -79,12 +81,17 @@ net384 = CoAtNetResize[trained, CoAtNet["CoAtNet-0", "InputSize" -> 384, "Classe
 | CoAtNet-3 | 2, 2, 6, 14, 2 | 192, 192, 384, 768, 1536 | 164.5M |
 | CoAtNet-4 | 2, 2, 12, 28, 2 | 192, 192, 384, 768, 1536 | 273.0M |
 | CoAtNet-Nano | 2, 1, 1, 1, 1 | 16, 16, 32, 64, 128 | 0.38M (tests, quick trials) |
+| CoAtNet-Nano-rw | 2, 3, 4, 6, 3 | 64, 64, 128, 256, 512 | 15.1M (timm) |
+| CoAtNet-0-rw | 2, 2, 3, 7, 2 | 64, 96, 192, 384, 768 | 27.4M (timm) |
+| CoAtNet-1-rw | 2, 2, 6, 14, 2 | 64, 96, 192, 384, 768 | 41.7M (timm) |
+| CoAtNet-2-rw | 2, 2, 6, 14, 2 | 128, 128, 256, 512, 1024 | 73.9M (timm) |
 
 Block and channel counts are the paper's (Table 3). The paper prints 1026 for
 CoAtNet-2's last stage; 1024 is used. The parameter counts are measured with
 `CoAtNetParameterCount`; the paper gives 25M, 42M, 75M, 168M and 275M. The paper
 does not describe every detail (for example of the classifier head), so the
-counts differ slightly.
+counts differ slightly. The `-rw` variants are not the paper's design; see
+[timm-compatible variants](#timm-compatible-variants).
 
 ## Functions
 
@@ -139,21 +146,45 @@ the nearest option.
 | `"SqueezeRatio"` | `0.25` | squeeze-and-excitation width, times the block's input channels |
 | `"MLPRatio"` | `4` | Transformer feed-forward width, times the channels |
 | `"Pooling"` | `Mean` | 2 x 2 pooling used when a stage halves the size (`Mean` or `Max`) |
+| `"Style"` | `"Paper"` | `"timm-rw"` for the `-rw` variants |
+| `"ImageNormalization"` | ImageNet mean and deviation | `{mean, standard deviation}` of the RGB encoder |
+
+The `-rw` variants have further keys (`"StemWidth"`, `"PreNormActivation"`,
+`"StrideMode"`, `"SqueezeEarly"`, `"SqueezeActivation"`, `"OutputBias"`,
+`"ShortcutBias"`, `"BatchNormEpsilon"`, `"LayerNormEpsilon"`), described in the
+kernel source.
 
 ## Pretrained networks
 
-| Network | Data | Input | Held-out accuracy | File |
-|---|---|---|---|---|
-| CoAtNet-0 | CIFAR-100 (50,000 training images, 100 classes) | 64 x 64 | 76.0% top-1, 91.8% top-5 | 94.9 MB |
+| Network | Data | Input | Held-out accuracy | File | Origin |
+|---|---|---|---|---|---|
+| CoAtNet-0 | CIFAR-100 (100 classes) | 64 x 64 | 76.0% top-1, 91.8% top-5 | 94.9 MB | trained here, from scratch |
+| CoAtNet-Nano-rw | ImageNet-1k | 224 x 224 | 81.7% top-1, 95.7% top-5 | 61.0 MB | timm |
+| CoAtNet-0-rw | ImageNet-1k | 224 x 224 | 82.4% top-1, 95.8% top-5 | 110.2 MB | timm |
+| CoAtNet-1-rw | ImageNet-1k | 224 x 224 | 83.6% top-1, 96.4% top-5 | 167.8 MB | timm |
+| CoAtNet-2-rw | ImageNet-12k, then ImageNet-1k | 224 x 224 | 86.6% top-1, 97.9% top-5 | 296.4 MB | timm |
 
 ```wolfram
 net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];   (* downloaded once, then cached *)
+net = CoAtNetPretrained["CoAtNet-0-rw", "ImageNet-1k"];
+net[image]                                           (* -> "baboon" *)
 ```
 
-The weights were trained from scratch with `Pretraining/Pretrain.wls` and are
-published at [mtalafha90/CoAtNet-Weights](https://github.com/mtalafha90/CoAtNet-Weights).
-Each file is checked against its SHA-256 checksum before use. The accuracy is on
-the 10,000 CIFAR-100 test images, which were used only to report it. CIFAR-100
+The files are published at [mtalafha90/CoAtNet-Weights](https://github.com/mtalafha90/CoAtNet-Weights),
+and each is checked against its SHA-256 checksum before use.
+
+The ImageNet-1k networks carry the weights of timm's `coatnet_nano_rw_224.sw_in1k`,
+`coatnet_0_rw_224.sw_in1k`, `coatnet_1_rw_224.sw_in1k` and
+`coatnet_2_rw_224.sw_in12k_ft_in1k` (trained by Ross Wightman; Apache 2.0),
+converted with `Pretraining/ConvertTimm.wls`. Their accuracies are timm's, on the
+50,000 ImageNet validation images, with timm's preprocessing: resize, then a
+centre crop of 95% (90% for Nano). The Wolfram networks' image encoder resizes the
+whole image to 224 x 224 without cropping, so their accuracy may differ slightly;
+crop first (`ImageCrop`) to match. The output is one of the 1,000 ImageNet class
+names, e.g. `"tench"` or `"baboon"`.
+
+The CIFAR-100 network was trained from scratch with `Pretraining/Pretrain.wls`.
+Its accuracy is on the 10,000 CIFAR-100 test images, which were used only to report it. CIFAR-100
 images are 32 x 32, so these weights suit small images, or a start for further
 training; they do not replace weights trained on ImageNet. To use them for your
 own labels, replace `{"head", "classifier"}` and the output decoder with
@@ -178,6 +209,46 @@ layout; that path is written but has not been run on ImageNet.
 The CIFAR-100 run took 2 hours 39 minutes on an RTX A4500 laptop GPU (1.6 minutes
 per pass at 64 x 64). One pass over ImageNet-1K at 224 x 224 would take about
 9.4 hours on that GPU; the paper trains for 300.
+
+### Converting timm weights
+
+```bash
+python Pretraining/ExportTimm.py coatnet_0_rw_224.sw_in1k runs/timm     # PyTorch, timm, h5py
+wolframscript -file Pretraining/ConvertTimm.wls runs/timm/coatnet_0_rw_224.sw_in1k.h5 CoAtNet-0-rw runs/timm
+```
+
+`ExportTimm.py` saves every tensor of the timm network to HDF5, with the class
+names and timm's logits for a fixed random input. `ConvertTimm.wls` fills every
+array of the Wolfram network from the timm tensor of the same layer (and fails if
+any tensor is left over), runs the reference input, and compares. The largest
+logit differences were 4e-7 (Nano), 1.5e-6 (0), 1.8e-6 (1) and 2e-5 (2), with
+the same top-5 classes.
+
+### timm-compatible variants
+
+The `-rw` variants follow timm's `maxxvit.py` layer for layer. timm's author
+designed them before the paper's reference code was public; they differ from the
+paper as follows:
+
+* MBConv uses SiLU instead of GELU; its inner width is 4 times the *input*
+  channels; the pre-norm batch norm is followed by SiLU (except Nano);
+  squeeze-and-excitation is a quarter of the inner width and, for 0 and 1, comes
+  before the second batch norm and uses ReLU; convolutions have no biases
+  (except the output projection of Nano).
+* The size halves by 2 x 2 average pooling before the 1x1 expansion (Nano, 0) or by
+  the stride of the depthwise convolution (1, 2).
+* The stem is a 3x3 convolution with stride 2 to half the stem width, batch norm,
+  SiLU, and a second 3x3 convolution.
+* Attention keeps the input width (so the first block of a stage has half the
+  heads), computes queries, keys and values with one 1x1 convolution, and widens
+  in its output projection. The relative position bias is the same table as the
+  paper's.
+* CoAtNet-0-rw has 7 blocks in S3 (the paper has 5); Nano-rw is timm's own size.
+* Layer norms use epsilon 10^-6 and batch norms 10^-5; the image encoder
+  normalises with mean 0.5 and standard deviation 0.5.
+
+They build, train, resize and count parameters like the other variants.
+`CoAtNetConfig["CoAtNet-0-rw"]` shows their settings.
 
 ## How it is built
 
@@ -216,7 +287,7 @@ per pass at 64 x 64). One pass over ImageNet-1K at 224 x 224 would take about
 wolframscript -file Tests/RunTests.wls
 ```
 
-51 tests: configuration and error messages; the layer normalisation, the
+56 tests: configuration and error messages; the layer normalisation, the
 relative bias (an exact table lookup), the attention head (uniform attention
 with no signal, following a strong bias), block shapes; whole networks
 (probabilities, labels, multi-label, features, raw arrays, feature extractor);
@@ -230,16 +301,21 @@ error messages); and stochastic depth (whole images dropped or scaled in
 training, unchanged in evaluation, rates rising linearly, layer counts,
 training, and the range check); and pretrained networks, with a small local
 network in place of the published file (listing, a local file, a download from
-a URL and its cache, checksum refusal, a failed download, unknown names).
+a URL and its cache, checksum refusal, a failed download, unknown names, and the
+published entries); and the timm-compatible variants (configuration, parameter
+counts equal to timm's for all four, a working classifier, biases and epsilons).
+The comparison with timm's outputs needs PyTorch and is done by
+`Pretraining/ConvertTimm.wls`, not by the tests.
 
-**Status:** all 51 tests pass under Wolfram Engine 15.0. Earlier versions, from
+**Status:** all 56 tests pass under Wolfram Engine 15.0. Earlier versions, from
 13.0 onwards, have not been tested. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
 ## Not included
 
-* **ImageNet weights.** `CoAtNet` builds networks with random values, and the
-  only pretrained weights so far come from CIFAR-100 (see above).
+* **ImageNet weights for the paper's variants.** No one has published weights
+  for the paper's exact design; the ImageNet weights above are for timm's `-rw`
+  variants.
 * Decoupled weight decay, mixed precision options and data
   augmentation: use `NetTrain`'s own options and your own image pipeline.
 
