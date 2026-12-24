@@ -213,6 +213,23 @@ checksum. `--resume` continues from the last checkpoint. `--data` can also be a
 folder with `train/` and `val/` subfolders of class folders, the usual ImageNet
 layout; that path is written but has not been run on ImageNet.
 
+`--from` starts from pretrained weights instead of from scratch: the data of a
+`CoAtNetPretrained` network of the same variant (e.g. `ImageNet-1k`) or a `.wlnet`
+file. The weights are resized to `--size` with `CoAtNetResize`, and the classifier
+starts afresh unless it already has the same classes:
+
+```bash
+wolframscript -file Pretraining/Pretrain.wls --data CIFAR-100 --variant CoAtNet-0-rw \
+  --from ImageNet-1k --size 128 --rounds 15 --lr 0.0001 --out runs/c0rw-cifar100
+```
+
+This run reached 89.7% top-1 and 98.2% top-5 on the 10,000 CIFAR-100 test images
+after the last round, in about 70 minutes on an RTX A4500 laptop GPU (its last round
+was repeated from the round 14 checkpoint). The CoAtNet-0 trained from scratch
+reached 76.0% in 100 rounds. The two runs also differ in input size (128 x 128
+against 64 x 64) and in design (`-rw` against the paper's), so not all of the gain
+is due to the pretrained weights. The fine-tuned network is not published.
+
 The script saves the network from the last round, so the held-out images do not
 influence it. The published CIFAR-100 network was made with an earlier version of
 the script, which saved the round that did best on the held-out images.
