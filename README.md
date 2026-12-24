@@ -161,6 +161,7 @@ kernel source.
 | Network | Data | Input | Held-out accuracy | File | Origin |
 |---|---|---|---|---|---|
 | CoAtNet-0 | CIFAR-100 (100 classes) | 64 x 64 | 76.0% top-1, 91.8% top-5 | 94.9 MB | trained here, from scratch |
+| CoAtNet-0-rw | ImageNet-1k, then CIFAR-100 (100 classes) | 128 x 128 | 89.7% top-1, 98.2% top-5 | 107.0 MB | timm, fine-tuned here |
 | CoAtNet-Nano-rw | ImageNet-1k | 224 x 224 | 81.7% top-1, 95.7% top-5 | 61.0 MB | timm |
 | CoAtNet-0-rw | ImageNet-1k | 224 x 224 | 82.4% top-1, 95.8% top-5 | 110.2 MB | timm |
 | CoAtNet-1-rw | ImageNet-1k | 224 x 224 | 83.6% top-1, 96.4% top-5 | 167.8 MB | timm |
@@ -185,12 +186,12 @@ whole image to 224 x 224 without cropping. This distorts images that are not squ
 so the accuracy may differ; crop first (`ImageCrop`) to match. The output is one of
 the 1,000 ImageNet class names, e.g. `"tench"` or `"baboon"`.
 
-**Before commercial use of the ImageNet-1k networks:** ImageNet was released for
+**Before commercial use of the `-rw` networks, including the fine-tuned one:** ImageNet was released for
 non-commercial research only. The author of [timm](https://github.com/huggingface/pytorch-image-models#licenses) advises users to assume that this
 also applies to weights trained on it, and to take legal advice before using them
 in a commercial product.
 
-The CIFAR-100 network was trained from scratch with `Pretraining/Pretrain.wls`.
+The CoAtNet-0 CIFAR-100 network was trained from scratch with `Pretraining/Pretrain.wls`.
 Its accuracy is on the 10,000 CIFAR-100 test images. These images were not used to
 adjust the weights, but they were used to choose the best of the 100 training
 rounds, so the accuracy on completely new images may be slightly lower. CIFAR-100
@@ -215,11 +216,29 @@ checksum. `--resume` continues from the last checkpoint. `--data` can also be a
 folder with `train/` and `val/` subfolders of class folders, the usual ImageNet
 layout; that path is written but has not been run on ImageNet.
 
+`--from` starts from pretrained weights instead of from scratch: the data of a
+`CoAtNetPretrained` network of the same variant (e.g. `ImageNet-1k`) or a `.wlnet`
+file. The weights are resized to `--size` with `CoAtNetResize`, and the classifier
+starts afresh unless it already has the same classes:
+
+```bash
+wolframscript -file Pretraining/Pretrain.wls --data CIFAR-100 --variant CoAtNet-0-rw \
+  --from ImageNet-1k --size 128 --rounds 15 --lr 0.0001 --out runs/c0rw-cifar100
+```
+
+This run reached 89.7% top-1 and 98.2% top-5 on the 10,000 CIFAR-100 test images
+after the last round, in about 70 minutes on an RTX A4500 laptop GPU (its last round
+was repeated from the round 14 checkpoint). The CoAtNet-0 trained from scratch
+reached 76.0% in 100 rounds. The two runs also differ in input size (128 x 128
+against 64 x 64) and in design (`-rw` against the paper's), so not all of the gain
+is due to the pretrained weights. The fine-tuned network is
+`CoAtNetPretrained["CoAtNet-0-rw", "CIFAR-100"]`.
+
 The script saves the network from the last round, so the held-out images do not
-influence it. The published CIFAR-100 network was made with an earlier version of
+influence it. The published CoAtNet-0 CIFAR-100 network was made with an earlier version of
 the script, which saved the round that did best on the held-out images.
 
-The CIFAR-100 run took 2 hours 39 minutes on an RTX A4500 laptop GPU (1.6 minutes
+The CoAtNet-0 CIFAR-100 run took 2 hours 39 minutes on an RTX A4500 laptop GPU (1.6 minutes
 per pass at 64 x 64). One pass over ImageNet-1K at 224 x 224 would take about
 9.4 hours on that GPU; the paper trains for 300.
 
@@ -337,8 +356,9 @@ MIT. See [LICENSE](LICENSE).
 
 The `-rw` variants follow the design of `maxxvit.py` in
 [timm](https://github.com/huggingface/pytorch-image-models) (Copyright 2022 Ross
-Wightman, Apache License 2.0). The ImageNet-1k weights that `CoAtNetPretrained`
-downloads are under the Apache License 2.0, not MIT. See
+Wightman, Apache License 2.0). The `-rw` weights that `CoAtNetPretrained`
+downloads, including those fine-tuned on CIFAR-100, are under the Apache License
+2.0, not MIT. See
 [CoAtNet-Weights](https://github.com/mtalafha90/CoAtNet-Weights) for the licence
 and notice, and [Pretrained networks](#pretrained-networks) for the limits on
 commercial use.
