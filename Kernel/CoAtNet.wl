@@ -15,33 +15,30 @@
 BeginPackage["MohammedTalafha1`CoAtNet`"];
 
 CoAtNet::usage =
-  "CoAtNet[\"name\"] builds an uninitialised CoAtNet network for the named variant (see CoAtNetVariants[]).\n" <>
-  "CoAtNet[config] builds one from a configuration association (see CoAtNetConfig).\n" <>
-  "Options: \"InputSize\", \"InputChannels\", \"Classes\", \"MultiLabel\", \"Encoder\", \"Output\", \"Dropout\", \"StochasticDepth\".";
+  "CoAtNet[\"name\"] builds an untrained CoAtNet network for the named variant.\n" <>
+  "CoAtNet[config] builds an untrained CoAtNet network from a configuration association.";
 
 CoAtNetConfig::usage =
-  "CoAtNetConfig[\"name\"] gives the configuration association of a named variant; " <>
-  "CoAtNetConfig[\"name\", key -> value, ...] gives it with some values changed.";
+  "CoAtNetConfig[\"name\"] gives the configuration association of the named variant.\n" <>
+  "CoAtNetConfig[\"name\", key1 -> value1, key2 -> value2, \[Ellipsis]] gives the configuration with the given values changed.";
 
-CoAtNetVariants::usage = "CoAtNetVariants[] lists the named variants.";
+CoAtNetVariants::usage = "CoAtNetVariants[] gives the list of named CoAtNet variants.";
 
 CoAtNetTrain::usage =
-  "CoAtNetTrain[net, data, opts] trains a CoAtNet network with NetTrain, keeping the fixed " <>
-  "offset-selection arrays fixed. Any NetTrain option may be given, and also " <>
-  "\"LearningRateWarmup\", \"LearningRateDecay\" and \"LabelSmoothing\".";
+  "CoAtNetTrain[net, data] trains a CoAtNet network on the given data and gives the trained network.\n" <>
+  "CoAtNetTrain[net, data, prop] gives the training result for the property prop.";
 
 CoAtNetResize::usage =
-  "CoAtNetResize[net, template] gives template, a CoAtNet network built for another input size, " <>
-  "with the weights of net; the relative position bias tables are interpolated to the new size.";
+  "CoAtNetResize[net, template] gives template, a CoAtNet network built for another input size, with the weights of net.";
 
 CoAtNetFeatureExtractor::usage =
-  "CoAtNetFeatureExtractor[net] gives the part of a trained CoAtNet classifier that outputs the pooled feature vector.";
+  "CoAtNetFeatureExtractor[net] gives the part of a CoAtNet network that turns an image into a feature vector.";
 
-CoAtNetParameterCount::usage = "CoAtNetParameterCount[net] gives the number of learnable numbers in a CoAtNet network.";
+CoAtNetParameterCount::usage = "CoAtNetParameterCount[net] gives the number of parameters in a CoAtNet network.";
 
 CoAtNetPretrained::usage =
-  "CoAtNetPretrained[] lists the pretrained networks with their accuracy.\n" <>
-  "CoAtNetPretrained[\"variant\", \"data\"] gives the network pretrained on that data, downloading it on first use.";
+  "CoAtNetPretrained[] lists the pretrained networks, with their accuracy on held-out images.\n" <>
+  "CoAtNetPretrained[\"variant\", \"data\"] gives the network of that variant pretrained on that data, downloading it on first use.";
 
 CoAtNet::size = "\"InputSize\" must be two positive multiples of 32; got `1`.";
 CoAtNet::variant = "Unknown CoAtNet variant `1`. Known variants: `2`.";

@@ -6,6 +6,7 @@ PacletObject[<|
   "Creator" -> "Mohammed Talafha",
   "License" -> "MIT",
   "Extensions" -> {
-    {"Kernel", "Root" -> "Kernel", "Context" -> "MohammedTalafha1`CoAtNet`"}
+    {"Kernel", "Root" -> "Kernel", "Context" -> "MohammedTalafha1`CoAtNet`"},
+    {"Documentation"}
   }
 |>]

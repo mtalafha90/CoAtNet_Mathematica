@@ -53,13 +53,22 @@ The paclet is named `MohammedTalafha1/CoAtNet`, and its functions are in the
 context ``MohammedTalafha1`CoAtNet` ``. The part before the slash is the publisher
 ID. Wolfram requires it in both names, so create the pages with these names.
 
-1. Add `{"Documentation"}` to the `"Extensions"` list in `PacletInfo.wl`. Wolfram
-   then looks for the English pages in the folder `Documentation/English`.
-2. In desktop Wolfram, open the Documentation Tools palette. Create one guide
-   page, and one reference page for each function.
-3. Copy the text from each draft into the matching sections. Do not copy the
-   "Expected" lines: evaluate each example so that the page shows real output.
-4. Copy options into the three-column options table (name, default,
+`PacletInfo.wl` already lists `{"Documentation"}`, which Wolfram needs before it can
+build the pages.
+
+1. In desktop Wolfram, choose Palettes ▶ Documentation Tools. In the drop-down menu
+   at the top of the palette, choose Add Paclet and select the folder that contains
+   `PacletInfo.wl`.
+2. In the F tab, choose Tools ▶ Generate Function Pages. This creates the eight
+   reference pages, with the usage text taken from the code. Do this only once: a
+   second run moves the existing pages to the folder `OriginalReferencePages` and
+   creates new ones.
+3. In the G tab, click New Guide Page and enter the title `CoAtNet`.
+4. Copy the text from each draft into the matching sections. Leave out the line
+   ``Needs["MohammedTalafha1`CoAtNet`"];``, because each page loads the paclet
+   itself. Do not copy the "Expected" lines: evaluate each example so that the page
+   shows real output.
+5. Copy options into the three-column options table (name, default,
    description), without a header row.
-5. Build the documentation from the definition notebook and fix any problems
+6. Build the documentation from the definition notebook and fix any problems
    that Check reports.
