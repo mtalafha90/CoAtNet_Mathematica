@@ -46,7 +46,7 @@
 Build a small network for three classes:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"cat", "dog", "owl"}]
 ```
 
@@ -55,7 +55,7 @@ Expected: an uninitialised `NetChain` with an image input and a class output.
 Give a network random weights and apply it to an image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
 net[RandomImage[1, {64, 64}, ColorSpace -> "RGB"]]
@@ -66,7 +66,7 @@ Expected: three probabilities that add up to 1. They have no meaning until the n
 Build the standard CoAtNet-0 network for 224 x 224 colour images and 1,000 classes:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNet["CoAtNet-0"]
 ```
 
@@ -77,7 +77,7 @@ Expected: an uninitialised `NetChain` with 1,000 outputs.
 Build a network from a changed configuration:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 config = CoAtNetConfig["CoAtNet-Nano", "Blocks" -> {2, 1, 1, 2, 1}];
 CoAtNet[config, "InputSize" -> 64, "Classes" -> 10]
 ```
@@ -87,7 +87,7 @@ Expected: an uninitialised `NetChain` whose `"stage3"` has two blocks.
 Use attention only in the last stage:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 config = CoAtNetConfig["CoAtNet-Nano", "Layout" -> {"C", "C", "C", "T"}];
 CoAtNet[config, "InputSize" -> 64, "Classes" -> 10]
 ```
@@ -101,7 +101,7 @@ Expected: an uninitialised `NetChain`.
 Use images that are 64 pixels high and 96 pixels wide:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> {64, 96}, "Output" -> "FeatureMap"]];
 Dimensions[net[RandomImage[1, {96, 64}, ColorSpace -> "RGB"]]]
@@ -114,7 +114,7 @@ Expected: `{128, 2, 3}`. Image sizes are written as {width, height}, but `"Input
 Use arrays with five channels, such as five bands of a satellite image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "InputChannels" -> 5, "Classes" -> 4]];
 Dimensions[net[RandomReal[1, {5, 64, 64}]]]
@@ -127,7 +127,7 @@ Expected: `{4}`.
 With a list of labels, the network returns a label and can also give all the probabilities:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> {"cat", "dog", "owl"}]];
 net[RandomImage[1, {64, 64}, ColorSpace -> "RGB"], "Probabilities"]
@@ -140,7 +140,7 @@ Expected: an association with one probability for each label.
 Give each class its own probability, so that one image can have several labels:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 4, "MultiLabel" -> True]];
 net[RandomImage[1, {64, 64}, ColorSpace -> "RGB"]]
@@ -153,7 +153,7 @@ Expected: four numbers between 0 and 1 that do not need to add up to 1.
 Take an array in place of an image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Encoder" -> None, "Classes" -> 3]];
 Dimensions[net[RandomReal[1, {3, 64, 64}]]]
@@ -166,7 +166,7 @@ Expected: `{3}`.
 Return one feature vector per image:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Output" -> "Features"]];
 Dimensions[net[RandomImage[1, {64, 64}, ColorSpace -> "RGB"]]]
@@ -179,7 +179,7 @@ Expected: `{128}`.
 Add dropout before the final classification layer, which can reduce overfitting:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "Dropout" -> 0.2];
 NetExtract[net, {"head", "dropout"}]
 ```
@@ -191,7 +191,7 @@ Expected: a `DropoutLayer` with probability 0.2.
 Drop residual branches at random during training, with rates rising to 0.3 at the last block:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 net = CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "StochasticDepth" -> 0.3];
 KeyValueMap[#1 -> NetExtract[#2, "DropoutProbability"] &, Select[Information[net, "Layers"], Head[#] === DropoutLayer &]]
 ```
@@ -201,7 +201,7 @@ Expected: rates 0.1 in stage 2, 0.2 in stage 3 and 0.3 in stage 4, with one entr
 Only training is random; evaluation gives the same result every time:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3, "StochasticDepth" -> 0.5]];
 image = RandomImage[1, {64, 64}, ColorSpace -> "RGB"];
 {net[image] == net[image], Length[Union[Round[net[ConstantArray[image, 10], NetEvaluationMode -> "Train", RandomSeeding -> 1], 10.^-5]]] > 1}
@@ -215,7 +215,7 @@ The height and width must be multiples of 32:
 
 ```wolfram
 (* gives a message *)
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNet["CoAtNet-Nano", "InputSize" -> 100]
 ```
 
@@ -225,7 +225,7 @@ In attention stages, the number of channels must be a multiple of `"HeadDimensio
 
 ```wolfram
 (* gives a message *)
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNet[CoAtNetConfig["CoAtNet-Nano", "HeadDimension" -> 48]]
 ```
 

@@ -1,6 +1,6 @@
 (* Run with: wolframscript -file Tests/RunTests.wls   (from the repository root) *)
 
-Needs["CoAtNet`", FileNameJoin[{DirectoryName[$TestFileName], "..", "Kernel", "CoAtNet.wl"}]];
+Needs["MohammedTalafha1`CoAtNet`", FileNameJoin[{DirectoryName[$TestFileName], "..", "Kernel", "CoAtNet.wl"}]];
 
 randomImage[{h_, w_}] := Image[RandomReal[1, {h, w, 3}], ColorSpace -> "RGB"];
 
@@ -43,7 +43,7 @@ VerificationTest[
 VerificationTest[
   Function[{h, w},
     Module[{bias, table, direct},
-      bias = NetInitialize @ CoAtNet`Private`relativeBias[3, {h, w}];
+      bias = NetInitialize @ MohammedTalafha1`CoAtNet`Private`relativeBias[3, {h, w}];
       table = RandomReal[{-1, 1}, {3, 2 h - 1, 2 w - 1}];
       bias = NetReplacePart[bias, {"table", "Array"} -> table];
       direct = ArrayReshape[
@@ -55,7 +55,7 @@ VerificationTest[
 (* With zero queries, keys and bias, attention is uniform: each output is the mean value. *)
 VerificationTest[
   Module[{d = 2, n = 5, head, v, input},
-    head = NetInitialize @ CoAtNet`Private`attentionHead[d, n];
+    head = NetInitialize @ MohammedTalafha1`CoAtNet`Private`attentionHead[d, n];
     v = RandomReal[1, {d, n}];
     input = Join[ConstantArray[0., {2 d, n}], v, ConstantArray[0., {n, n}]];
     Max[Abs[Normal[head[input]] - Transpose[ConstantArray[Mean /@ v, n]]]] < 10.^-5],
@@ -64,7 +64,7 @@ VerificationTest[
 (* A strong bias towards one key makes every query copy that key's value. *)
 VerificationTest[
   Module[{d = 2, n = 4, head, v, bias, input},
-    head = NetInitialize @ CoAtNet`Private`attentionHead[d, n];
+    head = NetInitialize @ MohammedTalafha1`CoAtNet`Private`attentionHead[d, n];
     v = RandomReal[1, {d, n}];
     bias = ConstantArray[0., {n, n}]; bias[[All, 3]] = 50.;
     input = Join[ConstantArray[0., {2 d, n}], v, bias];
@@ -72,17 +72,17 @@ VerificationTest[
   True, TestID -> "attention-follows-bias"]
 
 VerificationTest[
-  Dimensions @ Normal @ NetInitialize[CoAtNet`Private`mbconvBlock[16, 32, {8, 8}, 2, CoAtNetConfig["CoAtNet-Nano"]]][
+  Dimensions @ Normal @ NetInitialize[MohammedTalafha1`CoAtNet`Private`mbconvBlock[16, 32, {8, 8}, 2, CoAtNetConfig["CoAtNet-Nano"]]][
     RandomReal[1, {16, 8, 8}]],
   {32, 4, 4}, TestID -> "mbconv-halves-and-widens"]
 
 VerificationTest[
-  Dimensions @ Normal @ NetInitialize[CoAtNet`Private`transformerBlock[32, 64, {8, 8}, True, CoAtNetConfig["CoAtNet-Nano"]]][
+  Dimensions @ Normal @ NetInitialize[MohammedTalafha1`CoAtNet`Private`transformerBlock[32, 64, {8, 8}, True, CoAtNetConfig["CoAtNet-Nano"]]][
     RandomReal[1, {32, 8, 8}]],
   {64, 4, 4}, TestID -> "transformer-halves-and-widens"]
 
 VerificationTest[
-  Dimensions @ Normal @ NetInitialize[CoAtNet`Private`transformerBlock[64, 64, {4, 4}, False, CoAtNetConfig["CoAtNet-Nano"]]][
+  Dimensions @ Normal @ NetInitialize[MohammedTalafha1`CoAtNet`Private`transformerBlock[64, 64, {4, 4}, False, CoAtNetConfig["CoAtNet-Nano"]]][
     RandomReal[1, {64, 4, 4}]],
   {64, 4, 4}, TestID -> "transformer-keeps-size"]
 
@@ -143,7 +143,7 @@ VerificationTest[
 
 (* CoAtNet-Nano has one Transformer block in each of S3 and S4, each with two fixed selection arrays. *)
 VerificationTest[
-  Last /@ Keys @ CoAtNet`Private`fixedArrays[CoAtNet["CoAtNet-Nano", "InputSize" -> 64]],
+  Last /@ Keys @ MohammedTalafha1`CoAtNet`Private`fixedArrays[CoAtNet["CoAtNet-Nano", "InputSize" -> 64]],
   {"rowSelect", "columnSelect", "rowSelect", "columnSelect"}, TestID -> "fixed-arrays-are-found"]
 
 (* --- training ------------------------------------------------------------------------ *)
@@ -187,12 +187,12 @@ brightness[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> 
 
 (* Warm-up over the first quarter of 8 batches, then a cosine fall towards 0. *)
 VerificationTest[
-  Table[CoAtNet`Private`learningRateFactor[0.25, "Cosine"][b, 8], {b, 0, 7}],
+  Table[MohammedTalafha1`CoAtNet`Private`learningRateFactor[0.25, "Cosine"][b, 8], {b, 0, 7}],
   N @ Join[{1/2, 1}, Table[(1 + Cos[Pi k / 6]) / 2, {k, 0, 5}]],
   SameTest -> (Max[Abs[#1 - #2]] < 10.^-12 &), TestID -> "warmup-then-cosine"]
 
 VerificationTest[
-  Table[CoAtNet`Private`learningRateFactor[0, None][b, 8], {b, 0, 7}], ConstantArray[1., 8],
+  Table[MohammedTalafha1`CoAtNet`Private`learningRateFactor[0, None][b, 8], {b, 0, 7}], ConstantArray[1., 8],
   TestID -> "constant-learning-rate"]
 
 (* The schedule reaches NetTrain: the last batch's learning rate is far below the first. *)
@@ -243,7 +243,7 @@ VerificationTest[
 VerificationTest[
   Module[{table, resized, expected},
     table = Table[k + 0.5 (i - 4) - 0.25 (j - 4), {k, 2}, {i, 7}, {j, 7}];
-    resized = CoAtNet`Private`resizeTable[table, {2, 11, 5}];
+    resized = MohammedTalafha1`CoAtNet`Private`resizeTable[table, {2, 11, 5}];
     expected = Table[k + 0.5 (1 + (i - 1) 6/10 - 4) - 0.25 (1 + (j - 1) 6/4 - 4), {k, 2}, {i, 11}, {j, 5}];
     Max[Abs[resized - expected]] < 10.^-12],
   True, TestID -> "resize-table-linear-exact"]
@@ -252,8 +252,8 @@ VerificationTest[
 VerificationTest[
   Module[{table = RandomReal[1, {3, 7, 9}], centre},
     centre = table[[All, 4, 5]];
-    Max[Abs[{CoAtNet`Private`resizeTable[table, {3, 11, 3}][[All, 6, 2]] - centre,
-             CoAtNet`Private`resizeTable[table, {3, 1, 1}][[All, 1, 1]] - centre}]] < 10.^-12],
+    Max[Abs[{MohammedTalafha1`CoAtNet`Private`resizeTable[table, {3, 11, 3}][[All, 6, 2]] - centre,
+             MohammedTalafha1`CoAtNet`Private`resizeTable[table, {3, 1, 1}][[All, 1, 1]] - centre}]] < 10.^-12],
   True, TestID -> "resize-table-keeps-centre"]
 
 VerificationTest[
@@ -287,7 +287,7 @@ VerificationTest[
 (* In training each image's branch is dropped (0) or kept and scaled by 1 / (1 - p);
    in evaluation it passes unchanged. *)
 VerificationTest[
-  Module[{layer = NetInitialize @ CoAtNet`Private`dropPath[0.25, {3, 2, 2}], x, train, patterns},
+  Module[{layer = NetInitialize @ MohammedTalafha1`CoAtNet`Private`dropPath[0.25, {3, 2, 2}], x, train, patterns},
     x = RandomReal[{0.5, 1}, {400, 3, 2, 2}];
     train = Normal @ layer[x, NetEvaluationMode -> "Train", RandomSeeding -> 1];
     patterns = Union /@ Round[Flatten /@ (train / x), 10.^-4];
@@ -339,7 +339,7 @@ withPretrained[body_] := Module[{dir = CreateDirectory[], file, entry, result},
   Export[file, NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
   entry = <|"File" -> "cached.wlnet", "SHA256" -> FileHash[file, "SHA256", All, "HexString"], "Bytes" -> FileByteCount[file],
     "InputSize" -> 64, "Classes" -> 3, "HeldOutTop1" -> 0.5, "HeldOutTop5" -> 0.9, "Origin" -> "test"|>;
-  result = Block[{CoAtNet`Private`$pretrained = <|{"Nano", "Test"} -> entry|>, CoAtNet`Private`$pretrainedDirectory = dir},
+  result = Block[{MohammedTalafha1`CoAtNet`Private`$pretrained = <|{"Nano", "Test"} -> entry|>, MohammedTalafha1`CoAtNet`Private`$pretrainedDirectory = dir},
     body[file]];
   DeleteDirectory[dir, DeleteContents -> True];
   result
@@ -357,7 +357,7 @@ VerificationTest[
 VerificationTest[
   withPretrained[Function[file, Module[{url = "file://" <> file},
     {Head @ CoAtNetPretrained["Nano", "Test", "Source" -> url],
-     FileExistsQ[FileNameJoin[{CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]],
+     FileExistsQ[FileNameJoin[{MohammedTalafha1`CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]],
      Head @ CoAtNetPretrained["Nano", "Test", "Source" -> url]}]]],
   {NetChain, True, NetChain}, TestID -> "pretrained-download-is-cached"]
 
@@ -367,7 +367,7 @@ VerificationTest[
     CopyFile[file, bad]; WriteString[OpenAppend[bad, BinaryFormat -> True], "x"]; Close[bad];
     {CoAtNetPretrained["Nano", "Test", "Source" -> bad], FileExistsQ[bad],
      CoAtNetPretrained["Nano", "Test", "Source" -> "file://" <> bad],
-     FileExistsQ[FileNameJoin[{CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]]}]]],
+     FileExistsQ[FileNameJoin[{MohammedTalafha1`CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]]}]]],
   {$Failed, True, $Failed, False}, {CoAtNetPretrained::hash, CoAtNetPretrained::hash}, TestID -> "pretrained-checksum"]
 
 VerificationTest[
@@ -381,7 +381,7 @@ VerificationTest[
 
 (* Every published entry downloads from the weights repository into a file of its own name. *)
 VerificationTest[
-  AllTrue[Normal[CoAtNet`Private`$pretrained],
+  AllTrue[Normal[MohammedTalafha1`CoAtNet`Private`$pretrained],
     StringStartsQ[#[[2, "URL"]], "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/"] &&
     StringEndsQ[#[[2, "URL"]], "/" <> #[[2, "File"]]] && StringLength[#[[2, "SHA256"]]] == 64 &&
     (MemberQ[CoAtNetVariants[], #[[1, 1]]]) &],

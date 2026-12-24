@@ -32,7 +32,7 @@
 Train a small network to separate dark images from light images:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -48,7 +48,7 @@ Expected: `{"dark", "light"}`.
 Get the loss after each training round:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -62,7 +62,7 @@ Expected: a plot of ten losses that falls overall.
 Train a network where one image can have several labels:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[{r_, g_}] := Image[
   Transpose[{0.7 r + RandomReal[0.1, {64, 64}], 0.7 g + RandomReal[0.1, {64, 64}], RandomReal[0.1, {64, 64}]}, {3, 1, 2}],
@@ -82,7 +82,7 @@ Expected: two probabilities, for "contains red" and "contains green". Both shoul
 Use a different training method:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 8], Table[make[0.7] -> "light", 8]];
@@ -97,7 +97,7 @@ Expected: a trained `NetChain`.
 Let the learning rate rise over the first 10% of the batches, then fall on a cosine curve:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -114,7 +114,7 @@ Expected: `{0.001, True}`. The learning rate falls almost to 0 by the last batch
 With label smoothing the network is never pushed to be completely certain, so the loss stays above a floor. For two classes and 0.1 the floor is about 0.1985:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -130,7 +130,7 @@ Expected: a loss just above 0.1985, and a probability of about 0.95 for "dark".
 Keep the first two stages fixed and train the rest:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 8], Table[make[0.7] -> "light", 8]];
@@ -147,7 +147,7 @@ Train a small network on real images of handwritten digits and measure its accur
 
 ```wolfram
 (* needs a download *)
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 train = RandomSample[ResourceData["MNIST", "TrainingData"], 2000];
 test = RandomSample[ResourceData["MNIST", "TestData"], 500];
@@ -163,7 +163,7 @@ Expected: `0.87` under Wolfram Engine 15.0, far above the 0.1 that guessing woul
 The property must come before the options:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 8], Table[make[0.7] -> "light", 8]];

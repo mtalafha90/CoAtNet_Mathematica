@@ -49,9 +49,12 @@ notebook. Suggested text:
 
 ## Create the pages
 
-1. Rename the paclet to `PublisherID/CoAtNet` first, so that the pages are
-   created in the right context. Then change ``Needs["CoAtNet`"]`` in the
-   examples to ``Needs["PublisherID`CoAtNet`"]``.
+The paclet is named `MohammedTalafha1/CoAtNet`, and its functions are in the
+context ``MohammedTalafha1`CoAtNet` ``. The part before the slash is the publisher
+ID. Wolfram requires it in both names, so create the pages with these names.
+
+1. Add `{"Documentation"}` to the `"Extensions"` list in `PacletInfo.wl`. Wolfram
+   then looks for the English pages in the folder `Documentation/English`.
 2. In desktop Wolfram, open the Documentation Tools palette. Create one guide
    page, and one reference page for each function.
 3. Copy the text from each draft into the matching sections. Do not copy the

@@ -16,7 +16,7 @@
 List the variants:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 CoAtNetVariants[]
 ```
 
@@ -27,7 +27,7 @@ Expected: `{"CoAtNet-0", "CoAtNet-1", "CoAtNet-2", "CoAtNet-3", "CoAtNet-4", "Co
 Show the number of channels in each part of every variant:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 Dataset[AssociationMap[
   AssociationThread[{"Stem", "Stage 1", "Stage 2", "Stage 3", "Stage 4"}, CoAtNetConfig[#]["Channels"]] &,
   CoAtNetVariants[]]]

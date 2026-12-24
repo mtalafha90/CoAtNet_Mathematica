@@ -18,7 +18,7 @@
 Train a small network at 64 x 64 and use it at 96 x 96:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_, size_] := Image[level + RandomReal[0.1, {size, size, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2, 64] -> "dark", 16], Table[make[0.7, 64] -> "light", 16]];
@@ -35,7 +35,7 @@ Expected: `{"dark", "light"}`.
 The new size can be a rectangle:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
 wide = CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> {64, 128}, "Classes" -> 3]];
 Dimensions[NetExtract[wide, {"stage3", 1, "attention", "bias", "table", "Array"}]]
@@ -48,7 +48,7 @@ Expected: `{2, 7, 15}`: 2 heads, and 7 x 15 offsets for the 4 x 8 positions of s
 Resizing to the same size changes nothing:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
 same = CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
@@ -64,7 +64,7 @@ The template must differ only in its input size:
 
 ```wolfram
 (* gives a message *)
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 net = NetInitialize[CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
 CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> 96, "Classes" -> 4]]
 ```
@@ -76,7 +76,7 @@ Expected: the message `CoAtNetResize::shape` and `$Failed`.
 Train at a small size, then resize and train a little more at a larger size, as the paper does:
 
 ```wolfram
-Needs["CoAtNet`"];
+Needs["MohammedTalafha1`CoAtNet`"];
 SeedRandom[1];
 make[level_, size_] := Image[level + RandomReal[0.1, {size, size, 3}], ColorSpace -> "RGB"];
 data[size_] := Join[Table[make[0.2, size] -> "dark", 16], Table[make[0.7, size] -> "light", 16]];
