@@ -3,7 +3,7 @@
 ## Usage
 
 - `CoAtNetPretrained[]` lists the pretrained networks, with their accuracy on held-out images.
-- `CoAtNetPretrained["variant", "data"]` gives the network of that variant pretrained on that data.
+- `CoAtNetPretrained["variant", "data"]` gives the network of that variant pretrained on that data, downloading it on first use.
 
 ## Details & Options
 
