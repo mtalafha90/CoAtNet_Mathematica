@@ -258,9 +258,10 @@ the same top-5 classes.
 
 ### timm-compatible variants
 
-The `-rw` variants follow timm's `maxxvit.py` layer for layer. timm's author
-designed them before the paper's reference code was public; they differ from the
-paper as follows:
+The `-rw` variants follow timm's `maxxvit.py` layer for layer. They are the timm
+author's own configurations, made before referring to
+[Google's public code](https://github.com/google-research/maxvit). They differ from
+the paper as follows:
 
 * MBConv uses SiLU instead of GELU; its inner width is 4 times the *input*
   channels; the pre-norm batch norm is followed by SiLU (except Nano);
