@@ -1,0 +1,784 @@
+(* Content-type: application/vnd.wolfram.mathematica *)
+
+(*** Wolfram Notebook File ***)
+(* http://www.wolfram.com/nb *)
+
+(* CreatedBy='WolframEngine 15.0' *)
+
+(*CacheID: 234*)
+(* Internal cache information:
+NotebookFileLineBreakTest
+NotebookFileLineBreakTest
+NotebookDataPosition[       160,          7]
+NotebookDataLength[     28007,        774]
+NotebookOptionsPosition[     19922,        602]
+NotebookOutlinePosition[     20708,        628]
+CellTagsIndexPosition[     20629,        623]
+WindowFrame->Normal*)
+
+(* Beginning of Notebook Content *)
+Notebook[{
+
+Cell[CellGroupData[{
+Cell["CoAtNetFeatureExtractor", "ObjectName",
+ CellID->1224892054,ExpressionUUID->"7594d8c6-9edc-45a6-ac56-fed0ca3c38e9"],
+
+Cell[TextData[{
+ Cell["   ", "ModInfo",ExpressionUUID->"a64583bd-2107-44c3-8582-6d61b534112b"],
+ Cell[BoxData[
+  RowBox[{"CoAtNetFeatureExtractor", "[", 
+   StyleBox["net", "TI"], "]"}]], "InlineFormula",ExpressionUUID->
+  "69bc9a50-c9bb-4297-bbdf-0e836cee99d2"],
+ "\[LineSeparator]gives the part of a CoAtNet network that turns an image \
+into a feature vector."
+}], "Usage",
+ CellID->831720570,ExpressionUUID->"25c9b685-6590-4f3a-992f-803ad6056c27"],
+
+Cell[TextData[{
+ "The result is a ",
+ Cell[BoxData[
+  ButtonBox["NetChain",
+   BaseStyle->"Link"]], "InlineFormula",ExpressionUUID->
+  "1494d9be-7e78-4eae-9ed2-1aad1c670cef"],
+ " that keeps the input encoder and the weights of ",
+ Cell[BoxData[
+  StyleBox["net", "TI"]], "InlineFormula",ExpressionUUID->
+  "4ccd237e-7aa0-44c5-a173-d086cc2d39a0"],
+ ", but leaves out the final classification layers."
+}], "Notes",
+ CellID->427517936,ExpressionUUID->"6bc8fec6-017d-4c47-aa00-d4cc73d0674f"],
+
+Cell["\<\
+The length of the vector is the number of channels in the last stage: 768 for \
+CoAtNet-0 and CoAtNet-1, 1024 for CoAtNet-2, 1536 for CoAtNet-3 and \
+CoAtNet-4, and 128 for CoAtNet-Nano.\
+\>", "Notes",
+ CellID->447474158,ExpressionUUID->"9c26ca61-203c-4f8e-bd65-6d065e9ee0ab"],
+
+Cell[TextData[{
+ Cell[BoxData[
+  StyleBox["net", "TI"]], "InlineFormula",ExpressionUUID->
+  "622e6f19-6b3d-4aad-bf3c-04aa6d6835ab"],
+ " should be initialised or trained. The features are only useful after \
+training."
+}], "Notes",
+ CellID->581268568,ExpressionUUID->"f7f3a2d8-6fa4-4455-8d72-9c53d42505e3"],
+
+Cell[TextData[{
+ Cell[BoxData[
+  StyleBox["net", "TI"]], "InlineFormula",ExpressionUUID->
+  "bde38542-3ac2-4200-bc9f-e871a9fd339d"],
+ " can be built with any ",
+ Cell[BoxData["\<\"Output\"\>"], "InlineFormula",ExpressionUUID->
+  "37edbf8a-88bd-4116-84ea-3e2442344165"],
+ " setting except ",
+ Cell[BoxData["\<\"FeatureMap\"\>"], "InlineFormula",ExpressionUUID->
+  "c2786abd-1012-44de-8eb6-fe209cc09998"],
+ ", which has no pooling step."
+}], "Notes",
+ CellID->63285484,ExpressionUUID->"aca7e71c-25b0-41e9-97fb-d1d193351c51"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "See Also",
+ Cell[BoxData[
+  TemplateBox[{"SeeAlso", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell[
+       "Insert links to any related reference (function) pages.", 
+        "MoreInfoText"], BaseStyle -> "IFrameBox"]], "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "c81f7d43-c504-410c-8f56-bb540a986e01"]
+}], "SeeAlsoSection",
+ CellID->1559318232,ExpressionUUID->"b4f92cf1-8106-44b8-b2a8-8047ecdc7d35"],
+
+Cell[TextData[{
+ Cell[BoxData[
+  ButtonBox["CoAtNet",
+   BaseStyle->"Link",
+   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNet"]], 
+  "InlineSeeAlsoFunction",
+  TaggingRules->{"PageType" -> "Function"},ExpressionUUID->
+  "3cd4b4ae-476a-4557-8185-90412b02093a"],
+ StyleBox[" \[FilledVerySmallSquare] ", "InlineSeparator"],
+ Cell[BoxData[
+  ButtonBox["CoAtNetTrain",
+   BaseStyle->"Link",
+   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNetTrain"]], 
+  "InlineSeeAlsoFunction",
+  TaggingRules->{"PageType" -> "Function"},ExpressionUUID->
+  "28e0e7c1-41a5-4176-844f-e73b61c3ba67"],
+ StyleBox[" \[FilledVerySmallSquare] ", "InlineSeparator"],
+ Cell[BoxData[
+  ButtonBox["NetTake",
+   BaseStyle->"Link"]], "InlineSeeAlsoFunction",
+  TaggingRules->{"PageType" -> "Function"},ExpressionUUID->
+  "51a6a7a6-720b-4e17-b8b2-ace18d022ac9"],
+ StyleBox[" \[FilledVerySmallSquare] ", "InlineSeparator"],
+ Cell[BoxData[
+  ButtonBox["FeatureExtraction",
+   BaseStyle->"Link"]], "InlineSeeAlsoFunction",
+  TaggingRules->{"PageType" -> "Function"},ExpressionUUID->
+  "66583063-d79d-432e-a218-ccb7f21fc0b7"],
+ StyleBox[" \[FilledVerySmallSquare] ", "InlineSeparator"],
+ Cell[BoxData[
+  ButtonBox["Nearest",
+   BaseStyle->"Link"]], "InlineSeeAlsoFunction",
+  TaggingRules->{"PageType" -> "Function"},ExpressionUUID->
+  "1c58f662-d4f8-4aef-807d-e02dc9b6f20d"],
+ Cell[BoxData[
+  RowBox[{
+  Cell[TextData[StyleBox[
+   " \[FilledVerySmallSquare] ", "InlineSeparator"]],ExpressionUUID->
+    "bb2f181d-2640-4bf5-9823-62ad10bbc49a"], 
+   DynamicModuleBox[{$CellContext`nbobj$$ = NotebookObject[
+     FrontEndObject[
+      LinkObject["i7bzb_shm", 209, 9]], 22], $CellContext`cellobj$$ = 
+    CellObject[6753]}, 
+    TemplateBox[{
+      GraphicsBox[{{
+         Thickness[0.06], 
+         StrokeForm[
+          Hue[0.4167, 0.406, 0.502]], 
+         CircleBox[{0, 0}]}, {
+         Thickness[0.06], 
+         StrokeForm[
+          Hue[0.4167, 0.406, 0.502]], 
+         LineBox[{{0, 0.62}, {0, -0.62}}]}, {
+         Thickness[0.06], 
+         StrokeForm[
+          Hue[0.4167, 0.406, 0.502]], 
+         LineBox[{{-0.62, 0}, {0.62, 0}}]}}, 
+       ImagePadding -> {{1., 1.}, {2.4, 1.}}, ImageSize -> 16, 
+       PlotRange -> {{-1.06, 1.06}, {-1.06, 1.06}}, 
+       BaselinePosition -> (Center -> 
+        Center)], $CellContext`nbobj$$, $CellContext`cellobj$$},
+     "InlineListingAddButton"],
+    Initialization:>($CellContext`nbobj$$ = 
+      EvaluationNotebook[]; $CellContext`cellobj$$ = EvaluationCell[])]}]], 
+  "InlineListingAddButton",ExpressionUUID->
+  "30ae3cbb-24c7-4264-b001-96a19d6dfa61"]
+}], "SeeAlso",
+ CellID->173389911,ExpressionUUID->"c8517aee-1da0-4ff9-9e22-f82a8e2b67b7"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "Tech Notes",
+ Cell[BoxData[
+  TemplateBox[{"TechNotes", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell["Insert links to related tech notes.", "MoreInfoText"], BaseStyle -> 
+       "IFrameBox"]], "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "815c5d0e-97b0-48c5-992d-c48aad210d1d"]
+}], "TechNotesSection",
+ CellID->792424486,ExpressionUUID->"798c33ea-f289-4bd3-ac6d-c07993b9c7e0"],
+
+Cell["XXXX", "Tutorials",
+ CellID->341631938,ExpressionUUID->"fb06979a-97ec-47a2-a14b-de42b4630688"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["Related Guides", "MoreAboutSection",
+ CellID->38303248,ExpressionUUID->"0e0c7a6a-4891-4e7e-8568-4821e853cce6"],
+
+Cell[TextData[ButtonBox["CoAtNet: Convolution and Attention Networks for \
+Images",
+ BaseStyle->"Link",
+ ButtonData->"paclet:MohammedTalafha1/CoAtNet/guide/CoAtNet"]], "MoreAbout",
+ CellID->1665078683,ExpressionUUID->"688682ba-afe3-4380-b909-80052ffb9aec"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "Related Links",
+ Cell[BoxData[
+  TemplateBox[{"RelatedLinks", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell[
+       "Insert links to any related page, including web pages.", 
+        "MoreInfoText"], BaseStyle -> "IFrameBox"]], "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "d5370efd-4e77-4e19-add1-8b97d30f4cb8"]
+}], "RelatedLinksSection",
+ CellID->47113304,ExpressionUUID->"9b0579fe-6d7b-45e0-a1f5-06ef1c3fe965"],
+
+Cell["XXXX", "RelatedLinks",
+ CellID->1038487239,ExpressionUUID->"2cd3984d-7e89-41bf-8233-a8ed2735fb90"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "Examples Initialization",
+ Cell[BoxData[
+  TemplateBox[{"ExamplesInitialization", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell[
+       "Input that is to be evaluated before any examples are run, e.g. \
+Needs[\[Ellipsis]].", "MoreInfoText"], BaseStyle -> "IFrameBox"]], 
+     "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "ba8dbf41-1e5a-4adb-ae97-a55a69800754"]
+}], "ExamplesInitializationSection",
+ CellID->1718580883,ExpressionUUID->"d4c170dd-014d-4266-b1bc-c3ff325becf3"],
+
+Cell[BoxData[
+ RowBox[{"Needs", "[", "\"\<MohammedTalafha1`CoAtNet`\>\"", 
+  "]"}]], "ExampleInitialization",
+ CellID->1969679695,ExpressionUUID->"7ceca0c7-0e16-4556-b667-d5d17ecf5de1"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ InterpretationBox[GridBox[{
+    {
+     StyleBox[
+      RowBox[{"Basic", " ", "Examples"}], "PrimaryExamplesSection"], 
+     ButtonBox[
+      RowBox[{
+       RowBox[{"More", " ", "Examples"}], " ", "\[RightTriangle]"}],
+      BaseStyle->"ExtendedExamplesLink",
+      ButtonData:>"ExtendedExamples"]}
+   }],
+  $Line = 0; Null]], "PrimaryExamplesSection",
+ CellID->880084151,ExpressionUUID->"9159eda7-1ae2-42c8-bbee-5197d4f0785a"],
+
+Cell["Get a feature vector for an image:", "ExampleText",
+ CellID->462769643,ExpressionUUID->"664358b9-236e-4615-bf12-f4a7fa1a611c"],
+
+Cell[BoxData[{
+ RowBox[{
+  RowBox[{"SeedRandom", "[", "1", "]"}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"net", "=", 
+   RowBox[{"NetInitialize", "[", 
+    RowBox[{"CoAtNet", "[", 
+     RowBox[{"\"\<CoAtNet-Nano\>\"", ",", 
+      RowBox[{"\"\<InputSize\>\"", "->", "64"}], ",", 
+      RowBox[{"\"\<Classes\>\"", "->", "3"}]}], "]"}], "]"}]}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"features", "=", 
+   RowBox[{"CoAtNetFeatureExtractor", "[", "net", "]"}]}], ";"}]}], "Input",
+ CellLabel->"In[1]:=",
+ CellID->877665283,ExpressionUUID->"730a25a0-b059-4501-9db1-667e29ac6ae3"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ RowBox[{"Dimensions", "[", 
+  RowBox[{"features", "[", 
+   RowBox[{"RandomImage", "[", 
+    RowBox[{"1", ",", 
+     RowBox[{"{", 
+      RowBox[{"64", ",", "64"}], "}"}], ",", 
+     RowBox[{"ColorSpace", "->", "\"\<RGB\>\""}]}], "]"}], "]"}], 
+  "]"}]], "Input",
+ CellLabel->"In[2]:=",
+ CellID->508085732,ExpressionUUID->"90b5adbd-6047-47f9-ad70-ebaf1b45cdd6"],
+
+Cell[BoxData[
+ RowBox[{"{", "128", "}"}]], "Output",
+ CellLabel->"Out[2]=",
+ CellID->114473640,ExpressionUUID->"2633e5a1-1357-4681-9b88-b811c5e7c159"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "More Examples",
+ Cell[BoxData[
+  TemplateBox[{"MoreExamples", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell["Extended examples in standardized sections.", "MoreInfoText"], 
+       BaseStyle -> "IFrameBox"]], "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "74d37d11-a93b-466d-a8a9-40f87b4ae63a"]
+}], "ExtendedExamplesSection",
+ CellTags->"ExtendedExamples",
+ CellID->533848431,ExpressionUUID->"c251b992-efc4-4e89-a260-40135a8d15d2"],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Scope", "ExampleSection",ExpressionUUID->
+   "969c0862-7bde-42b2-b714-75a0f3986650"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->1293636265,ExpressionUUID->"ea8ab733-f507-4736-8cf2-3d3e83f45b11"],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Generalizations & Extensions", "ExampleSection",ExpressionUUID->
+   "4e9a5d46-9503-4865-8ee2-476b90bf2aae"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->1020263627,ExpressionUUID->"c4ab7ef3-9cf2-4a6f-a706-338ae55e37c4"],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Options", "ExampleSection",ExpressionUUID->
+   "3d14b8f5-01fa-4c4e-b409-ffe58ac74811"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->2061341341,ExpressionUUID->"818d2d30-121d-4128-b60f-b3dae736e93e"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Applications", "ExampleSection",ExpressionUUID->
+   "db899a67-2003-4d92-b377-6f893cfe8f42"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->258228157,ExpressionUUID->"56530882-7990-4663-a7fe-10965e0631ae"],
+
+Cell["\<\
+Train a network, then use its features to find the most similar image:\
+\>", "ExampleText",
+ CellID->172620669,ExpressionUUID->"c7c3a5c2-40a2-4fdc-8f3d-14a4361608ed"],
+
+Cell[BoxData[{
+ RowBox[{
+  RowBox[{"SeedRandom", "[", "1", "]"}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{
+   RowBox[{"make", "[", "level_", "]"}], ":=", 
+   RowBox[{"Image", "[", 
+    RowBox[{
+     RowBox[{"level", "+", 
+      RowBox[{"RandomReal", "[", 
+       RowBox[{"0.1", ",", 
+        RowBox[{"{", 
+         RowBox[{"64", ",", "64", ",", "3"}], "}"}]}], "]"}]}], ",", 
+     RowBox[{"ColorSpace", "->", "\"\<RGB\>\""}]}], "]"}]}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"data", "=", 
+   RowBox[{"Join", "[", 
+    RowBox[{
+     RowBox[{"Table", "[", 
+      RowBox[{
+       RowBox[{
+        RowBox[{"make", "[", "0.2", "]"}], "->", "\"\<dark\>\""}], ",", 
+       "16"}], "]"}], ",", 
+     RowBox[{"Table", "[", 
+      RowBox[{
+       RowBox[{
+        RowBox[{"make", "[", "0.7", "]"}], "->", "\"\<light\>\""}], ",", 
+       "16"}], "]"}]}], "]"}]}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"net", "=", 
+   RowBox[{"CoAtNet", "[", 
+    RowBox[{"\"\<CoAtNet-Nano\>\"", ",", 
+     RowBox[{"\"\<InputSize\>\"", "->", "64"}], ",", 
+     RowBox[{"\"\<Classes\>\"", "->", 
+      RowBox[{"{", 
+       RowBox[{"\"\<dark\>\"", ",", "\"\<light\>\""}], "}"}]}]}], "]"}]}], 
+  ";"}], "\n", 
+ RowBox[{
+  RowBox[{"trained", "=", 
+   RowBox[{"CoAtNetTrain", "[", 
+    RowBox[{"net", ",", "data", ",", 
+     RowBox[{"MaxTrainingRounds", "->", "20"}], ",", 
+     RowBox[{"BatchSize", "->", "8"}], ",", 
+     RowBox[{"RandomSeeding", "->", "1"}]}], "]"}]}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"features", "=", 
+   RowBox[{"CoAtNetFeatureExtractor", "[", "trained", "]"}]}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"nearest", "=", 
+   RowBox[{"Nearest", "[", 
+    RowBox[{
+     RowBox[{"features", "[", 
+      RowBox[{"Keys", "[", "data", "]"}], "]"}], "->", 
+     RowBox[{"Values", "[", "data", "]"}]}], "]"}]}], ";"}]}], "Input",
+ CellLabel->"In[1]:=",
+ CellID->951770880,ExpressionUUID->"9806dacd-b62e-46eb-8810-5aecc271853a"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ RowBox[{"nearest", "[", 
+  RowBox[{
+   RowBox[{"features", "[", 
+    RowBox[{"make", "[", "0.7", "]"}], "]"}], ",", "1"}], "]"}]], "Input",
+ CellLabel->"In[2]:=",
+ CellID->747112358,ExpressionUUID->"971d2620-95c4-4a45-a52a-99c533630428"],
+
+Cell[BoxData[
+ RowBox[{"{", "\<\"light\"\>", "}"}]], "Output",
+ CellLabel->"Out[2]=",
+ CellID->606714167,ExpressionUUID->"cfffee94-5d9d-4040-b097-b9d23b409efc"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Properties & Relations", "ExampleSection",ExpressionUUID->
+   "3bdddcd1-7dd8-46f4-bc83-5f27b6b9f8e3"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->2123667759,ExpressionUUID->"d6021c64-70fe-4c7e-a401-ce5debe7cb70"],
+
+Cell[TextData[{
+ "A network built with ",
+ Cell[BoxData[
+  RowBox[{"\<\"Output\"\>", "\[Rule]", "\<\"Features\"\>"}]], "InlineFormula",
+  ExpressionUUID->"b6d08e8c-2932-4e9e-8627-5b3b9c0d159a"],
+ " also returns feature vectors, but has no classification layers to train:"
+}], "ExampleText",
+ CellID->888511628,ExpressionUUID->"35fdd36b-a84a-40f7-a8f7-19822e09e0c0"],
+
+Cell[BoxData[{
+ RowBox[{
+  RowBox[{"SeedRandom", "[", "1", "]"}], ";"}], "\n", 
+ RowBox[{
+  RowBox[{"net", "=", 
+   RowBox[{"NetInitialize", "[", 
+    RowBox[{"CoAtNet", "[", 
+     RowBox[{"\"\<CoAtNet-Nano\>\"", ",", 
+      RowBox[{"\"\<InputSize\>\"", "->", "64"}], ",", 
+      RowBox[{"\"\<Output\>\"", "->", "\"\<Features\>\""}]}], "]"}], "]"}]}], 
+  ";"}]}], "Input",
+ CellLabel->"In[1]:=",
+ CellID->1242278612,ExpressionUUID->"451fb72d-fb2a-4e19-8d3f-2ebdbe4501af"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+ RowBox[{"Dimensions", "[", 
+  RowBox[{"net", "[", 
+   RowBox[{"RandomImage", "[", 
+    RowBox[{"1", ",", 
+     RowBox[{"{", 
+      RowBox[{"64", ",", "64"}], "}"}], ",", 
+     RowBox[{"ColorSpace", "->", "\"\<RGB\>\""}]}], "]"}], "]"}], 
+  "]"}]], "Input",
+ CellLabel->"In[2]:=",
+ CellID->2134268186,ExpressionUUID->"b992b9f0-e7c7-40b9-b43d-4e4bad97510a"],
+
+Cell[BoxData[
+ RowBox[{"{", "128", "}"}]], "Output",
+ CellLabel->"Out[2]=",
+ CellID->1776717500,ExpressionUUID->"819e7ef1-77c3-4f06-b112-578499a1793d"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Possible Issues", "ExampleSection",ExpressionUUID->
+   "f6a0ea3f-363e-4227-93b9-87bcf2afef81"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->1305812373,ExpressionUUID->"ddcf15ca-4dd8-4777-b1a2-bff0b98155c3"],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Interactive Examples", "ExampleSection",ExpressionUUID->
+   "a2b985c4-31bf-4944-b017-b56d6a2eedc6"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->1653164318,ExpressionUUID->"c7778e75-515e-450a-a03c-30149a4217ac"],
+
+Cell[BoxData[
+ InterpretationBox[Cell[
+  "Neat Examples", "ExampleSection",ExpressionUUID->
+   "20c42b92-e6c4-47a6-a0d0-9167cdd044ea"],
+  $Line = 0; Null]], "ExampleSection",
+ CellID->589267740,ExpressionUUID->"b20d0900-b6f5-466d-9c0e-cb6079801fd8"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["Metadata", "MetadataSection",
+ CellID->311882160,ExpressionUUID->"c522bc38-21b6-4753-833d-beaa5d891c40"],
+
+Cell[TextData[{
+ "New in: ",
+ Cell["XX", "HistoryData",
+  CellTags->"New",ExpressionUUID->"4960804a-ebf1-4a56-96d9-59290168f63b"],
+ " | Modified in: ",
+ Cell[" ", "HistoryData",
+  CellTags->"Modified",ExpressionUUID->"b8603aae-7564-47fc-89a5-a080ee25abec"],
+ " | Obsolete in: ",
+ Cell[" ", "HistoryData",
+  CellTags->"Obsolete",ExpressionUUID->
+  "0dff27cc-d3c4-4a44-a5e8-b08fe0d842b2"]
+}], "History",
+ CellID->341476719,ExpressionUUID->"d937d0a3-21ae-4397-803d-2a23ac6c0771"],
+
+Cell[CellGroupData[{
+
+Cell[TextData[{
+ "Categorization",
+ Cell[BoxData[
+  TemplateBox[{"Metadata", 
+    Cell[
+     BoxData[
+      FrameBox[
+       Cell[
+       "Metadata such as page URI, context, and type of documentation page.", 
+        "MoreInfoText"], BaseStyle -> "IFrameBox"]], "MoreInfoTextOuter"]},
+   "MoreInfoOpenerButtonTemplate"]],ExpressionUUID->
+  "fca6095d-c8c5-4d23-8be1-109ac63c327f"]
+}], "CategorizationSection",
+ CellID->1755438392,ExpressionUUID->"242117a9-9c1d-4f4f-8d0a-b68de57c6854"],
+
+Cell["Symbol", "Categorization",
+ CellLabel->"Entity Type",
+ CellID->686433507,ExpressionUUID->"e6bd529c-f1fd-4317-adb1-4b924c129a41"],
+
+Cell["MohammedTalafha1/CoAtNet", "Categorization",
+ CellLabel->"Paclet Name",
+ CellID->605800465,ExpressionUUID->"73a1a675-5d2d-499a-8501-4ccddb712116"],
+
+Cell["MohammedTalafha1`CoAtNet`", "Categorization",
+ CellLabel->"Context",
+ CellID->468444828,ExpressionUUID->"0afd38ba-93c4-44da-b29e-eb8d365c7ad4"],
+
+Cell["MohammedTalafha1/CoAtNet/ref/CoAtNetFeatureExtractor", "Categorization",
+ CellLabel->"URI",
+ CellID->436933222,ExpressionUUID->"dde99661-4378-4d42-95f0-d54d96b14291"]
+}, Closed]],
+
+Cell[CellGroupData[{
+
+Cell["Keywords", "KeywordsSection",
+ CellID->477174294,ExpressionUUID->"bc08dfb9-dc8d-4ed2-99f4-f2a252321316"],
+
+Cell["CoAtNet", "Keywords",
+ CellID->668829865,ExpressionUUID->"ae0df6e5-7b92-4f42-b7fe-13330a5ea47f"],
+
+Cell["image classification", "Keywords",
+ CellID->737693552,ExpressionUUID->"eb34f435-36d4-45de-914a-7a552a5926e0"],
+
+Cell["neural network", "Keywords",
+ CellID->583739294,ExpressionUUID->"cd3373dc-fea8-4e3e-b5ed-cc2492266e5a"],
+
+Cell["convolution", "Keywords",
+ CellID->86003831,ExpressionUUID->"688c351a-3ac8-4723-ae99-3581ed7f68d9"],
+
+Cell["attention", "Keywords",
+ CellID->278886828,ExpressionUUID->"418bfc28-8423-4d10-868e-8916ac0c712c"],
+
+Cell["feature vector", "Keywords",
+ CellID->198368312,ExpressionUUID->"54705bbb-840f-44bd-9126-9dcff59c9ebc"]
+}, Closed]],
+
+Cell[CellGroupData[{
+
+Cell["Syntax Templates", "TemplatesSection",
+ CellID->1872225408,ExpressionUUID->"a523fc97-865d-4594-8b9f-572da1656bdc"],
+
+Cell[BoxData[""], "Template",
+ CellLabel->"Additional Function Template",
+ CellID->1562036412,ExpressionUUID->"6785f9e2-4ec8-4034-9f62-1f4cb1c83d4a"],
+
+Cell[BoxData[""], "Template",
+ CellLabel->"Arguments Pattern",
+ CellID->158391909,ExpressionUUID->"838749ef-7999-4861-a539-7c16927370cc"],
+
+Cell[BoxData[""], "Template",
+ CellLabel->"Local Variables",
+ CellID->1360575930,ExpressionUUID->"899bc8d8-962d-49e0-b794-abef81c9e122"],
+
+Cell[BoxData[""], "Template",
+ CellLabel->"Color Equal Signs",
+ CellID->793782254,ExpressionUUID->"9d106bfe-d5fd-47f9-9979-60e556995838"]
+}, Closed]]
+}, Open  ]]
+},
+WindowSize->{700.5, 770.25},
+WindowMargins->{{4.5, Automatic}, {Automatic, 0}},
+TaggingRules-><|"Paclet" -> "MohammedTalafha1/CoAtNet"|>,
+CellContext->"Global`",
+FrontEndVersion->"15.0 for Linux x86 (64-bit) (May 31, 2026)",
+StyleDefinitions->FrontEnd`FileName[{"Wolfram"}, "FunctionPageStylesExt.nb", 
+  CharacterEncoding -> "UTF-8"],
+ExpressionUUID->"aa0be233-fb6a-4729-93d7-4161613939b9"
+]
+(* End of Notebook Content *)
+
+(* Internal cache information *)
+(*CellTagsOutline
+CellTagsIndex->{
+ "ExtendedExamples"->{
+  Cell[10081, 303, 487, 13, 70, "ExtendedExamplesSection",ExpressionUUID->"c251b992-efc4-4e89-a260-40135a8d15d2",
+   CellTags->"ExtendedExamples",
+   CellID->533848431]}
+ }
+*)
+(*CellTagsIndex
+CellTagsIndex->{
+ {"ExtendedExamples", 20435, 616}
+ }
+*)
+(*NotebookFileOutline
+Notebook[{
+Cell[CellGroupData[{
+Cell[582, 22, 121, 1, 70, "ObjectName",ExpressionUUID->"7594d8c6-9edc-45a6-ac56-fed0ca3c38e9",
+ CellID->1224892054],
+Cell[706, 25, 451, 9, 70, "Usage",ExpressionUUID->"25c9b685-6590-4f3a-992f-803ad6056c27",
+ CellID->831720570],
+Cell[1160, 36, 487, 12, 70, "Notes",ExpressionUUID->"6bc8fec6-017d-4c47-aa00-d4cc73d0674f",
+ CellID->427517936],
+Cell[1650, 50, 286, 5, 70, "Notes",ExpressionUUID->"9c26ca61-203c-4f8e-bd65-6d065e9ee0ab",
+ CellID->447474158],
+Cell[1939, 57, 305, 7, 70, "Notes",ExpressionUUID->"f7f3a2d8-6fa4-4455-8d72-9c53d42505e3",
+ CellID->581268568],
+Cell[2247, 66, 522, 12, 70, "Notes",ExpressionUUID->"aca7e71c-25b0-41e9-97fb-d1d193351c51",
+ CellID->63285484]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[2806, 83, 459, 13, 70, "SeeAlsoSection",ExpressionUUID->"b4f92cf1-8106-44b8-b2a8-8047ecdc7d35",
+ CellID->1559318232],
+Cell[3268, 98, 2673, 67, 70, "SeeAlso",ExpressionUUID->"c8517aee-1da0-4ff9-9e22-f82a8e2b67b7",
+ CellID->173389911]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[5978, 170, 435, 12, 70, "TechNotesSection",ExpressionUUID->"798c33ea-f289-4bd3-ac6d-c07993b9c7e0",
+ CellID->792424486],
+Cell[6416, 184, 100, 1, 70, "Tutorials",ExpressionUUID->"fb06979a-97ec-47a2-a14b-de42b4630688",
+ CellID->341631938]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[6553, 190, 116, 1, 70, "MoreAboutSection",ExpressionUUID->"0e0c7a6a-4891-4e7e-8568-4821e853cce6",
+ CellID->38303248],
+Cell[6672, 193, 256, 4, 70, "MoreAbout",ExpressionUUID->"688682ba-afe3-4380-b909-80052ffb9aec",
+ CellID->1665078683]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[6965, 202, 471, 13, 70, "RelatedLinksSection",ExpressionUUID->"9b0579fe-6d7b-45e0-a1f5-06ef1c3fe965",
+ CellID->47113304],
+Cell[7439, 217, 104, 1, 70, "RelatedLinks",ExpressionUUID->"2cd3984d-7e89-41bf-8233-a8ed2735fb90",
+ CellID->1038487239]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[7580, 223, 531, 14, 70, "ExamplesInitializationSection",ExpressionUUID->"d4c170dd-014d-4266-b1bc-c3ff325becf3",
+ CellID->1718580883],
+Cell[8114, 239, 185, 3, 70, "ExampleInitialization",ExpressionUUID->"7ceca0c7-0e16-4556-b667-d5d17ecf5de1",
+ CellID->1969679695]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[8336, 247, 442, 12, 70, "PrimaryExamplesSection",ExpressionUUID->"9159eda7-1ae2-42c8-bbee-5197d4f0785a",
+ CellID->880084151],
+Cell[8781, 261, 132, 1, 70, "ExampleText",ExpressionUUID->"664358b9-236e-4615-bf12-f4a7fa1a611c",
+ CellID->462769643],
+Cell[8916, 264, 564, 14, 70, "Input",ExpressionUUID->"730a25a0-b059-4501-9db1-667e29ac6ae3",
+ CellID->877665283],
+Cell[CellGroupData[{
+Cell[9505, 282, 374, 10, 70, "Input",ExpressionUUID->"90b5adbd-6047-47f9-ad70-ebaf1b45cdd6",
+ CellID->508085732],
+Cell[9882, 294, 150, 3, 70, "Output",ExpressionUUID->"2633e5a1-1357-4681-9b88-b811c5e7c159",
+ CellID->114473640]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[10081, 303, 487, 13, 70, "ExtendedExamplesSection",ExpressionUUID->"c251b992-efc4-4e89-a260-40135a8d15d2",
+ CellTags->"ExtendedExamples",
+ CellID->533848431],
+Cell[10571, 318, 242, 5, 70, "ExampleSection",ExpressionUUID->"ea8ab733-f507-4736-8cf2-3d3e83f45b11",
+ CellID->1293636265],
+Cell[10816, 325, 265, 5, 70, "ExampleSection",ExpressionUUID->"c4ab7ef3-9cf2-4a6f-a706-338ae55e37c4",
+ CellID->1020263627],
+Cell[11084, 332, 244, 5, 70, "ExampleSection",ExpressionUUID->"818d2d30-121d-4128-b60f-b3dae736e93e",
+ CellID->2061341341],
+Cell[CellGroupData[{
+Cell[11353, 341, 248, 5, 70, "ExampleSection",ExpressionUUID->"56530882-7990-4663-a7fe-10965e0631ae",
+ CellID->258228157],
+Cell[11604, 348, 176, 3, 70, "ExampleText",ExpressionUUID->"c7c3a5c2-40a2-4fdc-8f3d-14a4361608ed",
+ CellID->172620669],
+Cell[11783, 353, 1889, 55, 70, "Input",ExpressionUUID->"9806dacd-b62e-46eb-8810-5aecc271853a",
+ CellID->951770880],
+Cell[CellGroupData[{
+Cell[13697, 412, 252, 6, 70, "Input",ExpressionUUID->"971d2620-95c4-4a45-a52a-99c533630428",
+ CellID->747112358],
+Cell[13952, 420, 160, 3, 70, "Output",ExpressionUUID->"cfffee94-5d9d-4040-b097-b9d23b409efc",
+ CellID->606714167]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[14161, 429, 259, 5, 70, "ExampleSection",ExpressionUUID->"d6021c64-70fe-4c7e-a401-ce5debe7cb70",
+ CellID->2123667759],
+Cell[14423, 436, 365, 7, 70, "ExampleText",ExpressionUUID->"35fdd36b-a84a-40f7-a8f7-19822e09e0c0",
+ CellID->888511628],
+Cell[14791, 445, 471, 12, 70, "Input",ExpressionUUID->"451fb72d-fb2a-4e19-8d3f-2ebdbe4501af",
+ CellID->1242278612],
+Cell[CellGroupData[{
+Cell[15287, 461, 370, 10, 70, "Input",ExpressionUUID->"b992b9f0-e7c7-40b9-b43d-4e4bad97510a",
+ CellID->2134268186],
+Cell[15660, 473, 151, 3, 70, "Output",ExpressionUUID->"819e7ef1-77c3-4f06-b112-578499a1793d",
+ CellID->1776717500]
+}, Open  ]]
+}, Open  ]],
+Cell[15838, 480, 252, 5, 70, "ExampleSection",ExpressionUUID->"ddcf15ca-4dd8-4777-b1a2-bff0b98155c3",
+ CellID->1305812373],
+Cell[16093, 487, 257, 5, 70, "ExampleSection",ExpressionUUID->"c7778e75-515e-450a-a03c-30149a4217ac",
+ CellID->1653164318],
+Cell[16353, 494, 249, 5, 70, "ExampleSection",ExpressionUUID->"b20d0900-b6f5-466d-9c0e-cb6079801fd8",
+ CellID->589267740]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[16639, 504, 110, 1, 70, "MetadataSection",ExpressionUUID->"c522bc38-21b6-4753-833d-beaa5d891c40",
+ CellID->311882160],
+Cell[16752, 507, 476, 12, 70, "History",ExpressionUUID->"d937d0a3-21ae-4397-803d-2a23ac6c0771",
+ CellID->341476719],
+Cell[CellGroupData[{
+Cell[17253, 523, 485, 13, 70, "CategorizationSection",ExpressionUUID->"242117a9-9c1d-4f4f-8d0a-b68de57c6854",
+ CellID->1755438392],
+Cell[17741, 538, 134, 2, 70, "Categorization",ExpressionUUID->"e6bd529c-f1fd-4317-adb1-4b924c129a41",
+ CellID->686433507],
+Cell[17878, 542, 152, 2, 70, "Categorization",ExpressionUUID->"73a1a675-5d2d-499a-8501-4ccddb712116",
+ CellID->605800465],
+Cell[18033, 546, 149, 2, 70, "Categorization",ExpressionUUID->"0afd38ba-93c4-44da-b29e-eb8d365c7ad4",
+ CellID->468444828],
+Cell[18185, 550, 172, 2, 70, "Categorization",ExpressionUUID->"dde99661-4378-4d42-95f0-d54d96b14291",
+ CellID->436933222]
+}, Closed]],
+Cell[CellGroupData[{
+Cell[18394, 557, 110, 1, 70, "KeywordsSection",ExpressionUUID->"bc08dfb9-dc8d-4ed2-99f4-f2a252321316",
+ CellID->477174294],
+Cell[18507, 560, 102, 1, 70, "Keywords",ExpressionUUID->"ae0df6e5-7b92-4f42-b7fe-13330a5ea47f",
+ CellID->668829865],
+Cell[18612, 563, 115, 1, 70, "Keywords",ExpressionUUID->"eb34f435-36d4-45de-914a-7a552a5926e0",
+ CellID->737693552],
+Cell[18730, 566, 109, 1, 70, "Keywords",ExpressionUUID->"cd3373dc-fea8-4e3e-b5ed-cc2492266e5a",
+ CellID->583739294],
+Cell[18842, 569, 105, 1, 70, "Keywords",ExpressionUUID->"688c351a-3ac8-4723-ae99-3581ed7f68d9",
+ CellID->86003831],
+Cell[18950, 572, 104, 1, 70, "Keywords",ExpressionUUID->"418bfc28-8423-4d10-868e-8916ac0c712c",
+ CellID->278886828],
+Cell[19057, 575, 109, 1, 70, "Keywords",ExpressionUUID->"54705bbb-840f-44bd-9126-9dcff59c9ebc",
+ CellID->198368312]
+}, Closed]],
+Cell[CellGroupData[{
+Cell[19203, 581, 120, 1, 70, "TemplatesSection",ExpressionUUID->"a523fc97-865d-4594-8b9f-572da1656bdc",
+ CellID->1872225408],
+Cell[19326, 584, 149, 2, 70, "Template",ExpressionUUID->"6785f9e2-4ec8-4034-9f62-1f4cb1c83d4a",
+ CellID->1562036412],
+Cell[19478, 588, 137, 2, 70, "Template",ExpressionUUID->"838749ef-7999-4861-a539-7c16927370cc",
+ CellID->158391909],
+Cell[19618, 592, 136, 2, 70, "Template",ExpressionUUID->"899bc8d8-962d-49e0-b794-abef81c9e122",
+ CellID->1360575930],
+Cell[19757, 596, 137, 2, 70, "Template",ExpressionUUID->"9d106bfe-d5fd-47f9-9979-60e556995838",
+ CellID->793782254]
+}, Closed]]
+}, Open  ]]
+}
+]
+*)
+
+(* End of internal cache information *)
+

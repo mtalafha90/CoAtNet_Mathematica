@@ -1,10 +1,10 @@
 # Documentation drafts
 
 These files hold the text and examples for the paclet's documentation pages.
-They are drafts to copy into Wolfram's documentation notebooks, not finished
-documentation, and they are not part of the built paclet.
+`MakePages.wls` turns them into the notebooks in `Documentation/English`. Change the
+drafts, not the notebooks, and make the pages again.
 
-| Draft | Page to create |
+| Draft | Page |
 |---|---|
 | `Guide.md` | the main guide page |
 | `CoAtNet.md` | reference page for `CoAtNet` |
@@ -47,28 +47,28 @@ notebook. Suggested text:
 > for CIFAR-100 were trained further.
 > The paclet's other functions do not download or save files themselves.
 
-## Create the pages
+## Make the pages
+
+From the repository root, for every page or only the named ones:
+
+```bash
+wolframscript -file DocumentationDraft/MakePages.wls
+wolframscript -file DocumentationDraft/MakePages.wls CoAtNetTrain Guide
+```
+
+This works with the free Wolfram Engine. It fills in the templates of Wolfram's own
+Documentation Tools palette and evaluates every example, so the pages show real output.
+The first run also downloads MNIST, CIFAR-100 and two pretrained networks. Leave the
+placeholders `XXXX` in the notebooks: they mark sections that are not used, and the
+build removes them. Do not use Generate Function Pages in the palette, which would
+replace the pages with empty ones.
+
+To build the finished documentation into the folder `build`, which git ignores:
+
+```wolfram
+PacletTools`PacletDocumentationBuild["/path/to/CoAtNet_Mathematica"]
+```
 
 The paclet is named `MohammedTalafha1/CoAtNet`, and its functions are in the
 context ``MohammedTalafha1`CoAtNet` ``. The part before the slash is the publisher
-ID. Wolfram requires it in both names, so create the pages with these names.
-
-`PacletInfo.wl` already lists `{"Documentation"}`, which Wolfram needs before it can
-build the pages.
-
-1. In desktop Wolfram, choose Palettes ▶ Documentation Tools. In the drop-down menu
-   at the top of the palette, choose Add Paclet and select the folder that contains
-   `PacletInfo.wl`.
-2. In the F tab, choose Tools ▶ Generate Function Pages. This creates the eight
-   reference pages, with the usage text taken from the code. Do this only once: a
-   second run moves the existing pages to the folder `OriginalReferencePages` and
-   creates new ones.
-3. In the G tab, click New Guide Page and enter the title `CoAtNet`.
-4. Copy the text from each draft into the matching sections. Leave out the line
-   ``Needs["MohammedTalafha1`CoAtNet`"];``, because each page loads the paclet
-   itself. Do not copy the "Expected" lines: evaluate each example so that the page
-   shows real output.
-5. Copy options into the three-column options table (name, default,
-   description), without a header row.
-6. Build the documentation from the definition notebook and fix any problems
-   that Check reports.
+ID, which Wolfram requires in both names.
