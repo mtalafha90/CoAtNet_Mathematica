@@ -24,19 +24,21 @@ so that its ImageNet weights can be used (see [Pretrained networks](#pretrained-
 
 ## Install
 
+Wolfram 15.0 or later is required, either Mathematica or the free Wolfram Engine.
+Older versions will not find the paclet.
+
 ```wolfram
-PacletInstall["/path/to/CoAtNet_Mathematica"];   (* once *)
+PacletDirectoryLoad["/path/to/CoAtNet_Mathematica"];   (* once in each session *)
 Needs["CoAtNet`"]
 ```
 
-or, without installing:
+or load the source file directly:
 
 ```wolfram
 Get["/path/to/CoAtNet_Mathematica/Kernel/CoAtNet.wl"]
 ```
 
-Tested with Wolfram Engine 15.0; `PacletInfo.wl` allows 13.0 or later, which has not been
-tested. A GPU makes training practical for the larger
+A GPU makes training practical for the larger
 variants (`TargetDevice -> "GPU"`). On a 16 GB GPU, CoAtNet-0 trains with a
 batch size of 16 at 224 x 224 (about 30 ms per image) and 8 at 384 x 384 (about
 90 ms per image); give evaluation a batch size too, e.g. `net[images,
@@ -317,8 +319,8 @@ counts equal to timm's for all four, a working classifier, biases and epsilons).
 The comparison with timm's outputs needs PyTorch and is done by
 `Pretraining/ConvertTimm.wls`, not by the tests.
 
-**Status:** all 56 tests pass under Wolfram Engine 15.0. Earlier versions, from
-13.0 onwards, have not been tested. The training tests use only the small
+**Status:** all 56 tests pass under Wolfram Engine 15.0. Older versions have not
+been tested and are not supported. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
 ## Not included
