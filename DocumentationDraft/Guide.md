@@ -9,7 +9,7 @@ CoAtNet networks from standard Wolfram neural network layers. You can use them
 to classify images, to detect several findings in one image, or to turn images
 into feature vectors for other models.
 
-Networks built with `CoAtNet` start untrained. `CoAtNetPretrained` gives pretrained networks, downloaded on first use: a CoAtNet-0 trained from scratch on CIFAR-100, and four ImageNet-1k classifiers converted from the PyTorch library timm.
+Networks built with `CoAtNet` start untrained. `CoAtNetPretrained` gives pretrained networks, downloaded on first use: a CoAtNet-0 trained from scratch on CIFAR-100, four ImageNet-1k classifiers converted from the PyTorch library timm, and one of those fine-tuned on CIFAR-100.
 
 ## Functions
 
