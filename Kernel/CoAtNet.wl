@@ -39,6 +39,10 @@ CoAtNetFeatureExtractor::usage =
 
 CoAtNetParameterCount::usage = "CoAtNetParameterCount[net] gives the number of learnable numbers in a CoAtNet network.";
 
+CoAtNetPretrained::usage =
+  "CoAtNetPretrained[] lists the pretrained networks with their accuracy.\n" <>
+  "CoAtNetPretrained[\"variant\", \"data\"] gives the network pretrained on that data, downloading it on first use.";
+
 CoAtNet::size = "\"InputSize\" must be two positive multiples of 32; got `1`.";
 CoAtNet::variant = "Unknown CoAtNet variant `1`. Known variants: `2`.";
 CoAtNet::heads = "Stage `1` has `2` channels, which is not a multiple of the head dimension `3`.";
@@ -57,6 +61,11 @@ CoAtNetTrain::smoothloss = "\"LabelSmoothing\" cannot be combined with LossFunct
 CoAtNetResize::init = "The network to take the weights from must be initialised or trained.";
 CoAtNetResize::layers = "The two networks have different layers. Build the template with the same variant, configuration and options, changing only \"InputSize\".";
 CoAtNetResize::shape = "The array `1` has dimensions `2` in the network and `3` in the template. Build the template with the same variant, configuration and options, changing only \"InputSize\".";
+
+CoAtNetPretrained::unknown = "There is no pretrained `1` for `2`. Available: `3`.";
+CoAtNetPretrained::nosource = "The weights of `1` for `2` have not been published yet; give their file or URL with \"Source\".";
+CoAtNetPretrained::download = "Could not download `1`.";
+CoAtNetPretrained::hash = "The file `1` does not have the expected SHA-256 checksum, so it was not used.";
 
 Begin["`Private`"];
 
@@ -579,6 +588,48 @@ CoAtNetParameterCount[net_] := Module[{all, fixed, running},
   running = Total[Quiet @ Check[Information[#, "ArraysTotalElementCount"], NetInformation[#, "ArraysTotalElementCount"]] / 2 & /@
     Select[Values[layerTable[net]], Head[#] === BatchNormalizationLayer &]];
   all - fixed - running
+];
+
+(* ---------------------------------------------------------------------------------- *)
+(* Pretrained networks                                                                   *)
+(* ---------------------------------------------------------------------------------- *)
+
+(* Made with Pretraining/Pretrain.wls; the numbers are from its summary.json. The files are
+   release assets of https://github.com/mtalafha90/CoAtNet-Weights. *)
+$pretrained = <|
+  {"CoAtNet-0", "CIFAR-100"} -> <|
+    "URL" -> "https://github.com/mtalafha90/CoAtNet-Weights/releases/download/coatnet-0-cifar100-v1/CoAtNet-0_CIFAR-100_64.wlnet",
+    "File" -> "CoAtNet-0_CIFAR-100_64.wlnet",
+    "SHA256" -> "0daee8f4274aee75be2cee9f593aa1b4a7fa35454ecde9477fa0aef6fbe2de5f",
+    "Bytes" -> 94857440, "InputSize" -> 64, "Classes" -> 100,
+    "HeldOutTop1" -> 0.7596, "HeldOutTop5" -> 0.9182   (* on the 10,000 CIFAR-100 test images *)
+  |>
+|>;
+
+$pretrainedDirectory := FileNameJoin[{$UserBaseDirectory, "ApplicationData", "CoAtNet", "Pretrained"}];
+
+Options[CoAtNetPretrained] = {"Source" -> Automatic};   (* Automatic, a URL or a local .wlnet file *)
+
+CoAtNetPretrained[] := Dataset @ KeyValueMap[
+  <|"Variant" -> #1[[1]], "Data" -> #1[[2]], "InputSize" -> #2["InputSize"], "Classes" -> #2["Classes"],
+    "Top1" -> #2["HeldOutTop1"], "Top5" -> #2["HeldOutTop5"], "MB" -> Round[#2["Bytes"] / 10.^6, 0.1]|> &,
+  $pretrained];
+
+CoAtNetPretrained[variant_String, data_String, OptionsPattern[]] := Module[{entry, source, file},
+  entry = Lookup[$pretrained, Key[{variant, data}], Missing[]];
+  If[MissingQ[entry], Message[CoAtNetPretrained::unknown, variant, data, Keys[$pretrained]]; Return[$Failed]];
+  source = Replace[OptionValue["Source"], Automatic :> Lookup[entry, "URL", Missing[]]];
+  If[MissingQ[source], Message[CoAtNetPretrained::nosource, variant, data]; Return[$Failed]];
+  file = If[FileExistsQ[source], source, FileNameJoin[{$pretrainedDirectory, entry["File"]}]];
+  If[!FileExistsQ[file],
+    Quiet @ CreateDirectory[$pretrainedDirectory];
+    If[FailureQ[Quiet @ URLDownload[source, file]] || !FileExistsQ[file],
+      Quiet @ DeleteFile[file]; Message[CoAtNetPretrained::download, source]; Return[$Failed]]
+  ];
+  If[FileHash[file, "SHA256", All, "HexString"] =!= entry["SHA256"],
+    If[file =!= source, Quiet @ DeleteFile[file]];   (* a bad download is removed, a given file is left alone *)
+    Message[CoAtNetPretrained::hash, file]; Return[$Failed]];
+  Import[file, "WLNet"]
 ];
 
 End[];

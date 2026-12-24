@@ -330,3 +330,51 @@ VerificationTest[
 
 VerificationTest[
   CoAtNet["CoAtNet-Nano", "StochasticDepth" -> 1], $Failed, {CoAtNet::depth}, TestID -> "stochastic-depth-range"]
+
+(* --- pretrained networks ------------------------------------------------------------- *)
+
+(* A small network stands in for the published weights, so no download is needed. *)
+withPretrained[body_] := Module[{dir = CreateDirectory[], file, entry, result},
+  file = FileNameJoin[{dir, "test.wlnet"}];
+  Export[file, NetInitialize @ CoAtNet["CoAtNet-Nano", "InputSize" -> 64, "Classes" -> 3]];
+  entry = <|"File" -> "cached.wlnet", "SHA256" -> FileHash[file, "SHA256", All, "HexString"], "Bytes" -> FileByteCount[file],
+    "InputSize" -> 64, "Classes" -> 3, "HeldOutTop1" -> 0.5, "HeldOutTop5" -> 0.9|>;
+  result = Block[{CoAtNet`Private`$pretrained = <|{"Nano", "Test"} -> entry|>, CoAtNet`Private`$pretrainedDirectory = dir},
+    body[file]];
+  DeleteDirectory[dir, DeleteContents -> True];
+  result
+];
+SetAttributes[withPretrained, HoldFirst];
+
+VerificationTest[
+  CoAtNetPretrained["CoAtNet-0", "NoSuchData"], $Failed, {CoAtNetPretrained::unknown}, TestID -> "pretrained-unknown"]
+
+VerificationTest[
+  withPretrained[Function[file, {Head @ CoAtNetPretrained["Nano", "Test", "Source" -> file], CoAtNetPretrained["Nano", "Test"]}]],
+  {NetChain, $Failed}, {CoAtNetPretrained::nosource}, TestID -> "pretrained-local-file-and-no-source"]
+
+(* A download (here from a file URL) is cached under the entry's file name and checked. *)
+VerificationTest[
+  withPretrained[Function[file, Module[{url = "file://" <> file},
+    {Head @ CoAtNetPretrained["Nano", "Test", "Source" -> url],
+     FileExistsQ[FileNameJoin[{CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]],
+     Head @ CoAtNetPretrained["Nano", "Test", "Source" -> url]}]]],
+  {NetChain, True, NetChain}, TestID -> "pretrained-download-is-cached"]
+
+(* A file with the wrong checksum is refused; a given file is kept, a bad download is removed. *)
+VerificationTest[
+  withPretrained[Function[file, Module[{bad = file <> ".bad"},
+    CopyFile[file, bad]; WriteString[OpenAppend[bad, BinaryFormat -> True], "x"]; Close[bad];
+    {CoAtNetPretrained["Nano", "Test", "Source" -> bad], FileExistsQ[bad],
+     CoAtNetPretrained["Nano", "Test", "Source" -> "file://" <> bad],
+     FileExistsQ[FileNameJoin[{CoAtNet`Private`$pretrainedDirectory, "cached.wlnet"}]]}]]],
+  {$Failed, True, $Failed, False}, {CoAtNetPretrained::hash, CoAtNetPretrained::hash}, TestID -> "pretrained-checksum"]
+
+VerificationTest[
+  withPretrained[Function[file, CoAtNetPretrained["Nano", "Test", "Source" -> "file:///no/such/file.wlnet"]]],
+  $Failed, {CoAtNetPretrained::download}, TestID -> "pretrained-download-fails"]
+
+VerificationTest[
+  withPretrained[Function[file, Normal @ CoAtNetPretrained[]]],
+  {<|"Variant" -> "Nano", "Data" -> "Test", "InputSize" -> 64, "Classes" -> 3, "Top1" -> 0.5, "Top5" -> 0.9, "MB" -> _|>},
+  SameTest -> MatchQ, TestID -> "pretrained-listing"]

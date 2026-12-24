@@ -98,6 +98,7 @@ counts differ slightly.
 | `CoAtNetResize[net, template]` | `template` (the same network built for another input size) with the weights of `net`; bias tables interpolated |
 | `CoAtNetFeatureExtractor[net]` | the network up to the pooled feature vector |
 | `CoAtNetParameterCount[net]` | the number of learnable numbers |
+| `CoAtNetPretrained[]`, `CoAtNetPretrained["variant", "data"]` | the pretrained networks; downloads, checks and caches one |
 
 ### Options of `CoAtNet`
 
@@ -139,6 +140,45 @@ the nearest option.
 | `"MLPRatio"` | `4` | Transformer feed-forward width, times the channels |
 | `"Pooling"` | `Mean` | 2 x 2 pooling used when a stage halves the size (`Mean` or `Max`) |
 
+## Pretrained networks
+
+| Network | Data | Input | Held-out accuracy | File |
+|---|---|---|---|---|
+| CoAtNet-0 | CIFAR-100 (50,000 training images, 100 classes) | 64 x 64 | 76.0% top-1, 91.8% top-5 | 94.9 MB |
+
+```wolfram
+net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];   (* downloaded once, then cached *)
+```
+
+The weights were trained from scratch with `Pretraining/Pretrain.wls` and are
+published at [mtalafha90/CoAtNet-Weights](https://github.com/mtalafha90/CoAtNet-Weights).
+Each file is checked against its SHA-256 checksum before use. The accuracy is on
+the 10,000 CIFAR-100 test images, which were used only to report it. CIFAR-100
+images are 32 x 32, so these weights suit small images, or a start for further
+training; they do not replace weights trained on ImageNet. To use them for your
+own labels, replace `{"head", "classifier"}` and the output decoder with
+`NetReplacePart` and train (see the `CoAtNetPretrained` documentation draft).
+
+### Pretraining
+
+```bash
+wolframscript -file Pretraining/Pretrain.wls --data CIFAR-100 --variant CoAtNet-0 \
+  --size 64 --rounds 100 --out runs/c0-cifar100
+```
+
+The script trains with the paper's recipe as far as Wolfram allows (Adam with a
+warm-up and cosine decay, label smoothing 0.1, stochastic depth 0.1, and L2
+regularisation in place of decoupled weight decay), adds random crops and flips,
+measures the held-out images every round, keeps the last two checkpoints, and
+writes `log.txt`, the final `.wlnet` and `summary.json` with the accuracy and
+checksum. `--resume` continues from the last checkpoint. `--data` can also be a
+folder with `train/` and `val/` subfolders of class folders, the usual ImageNet
+layout; that path is written but has not been run on ImageNet.
+
+The CIFAR-100 run took 2 hours 39 minutes on an RTX A4500 laptop GPU (1.6 minutes
+per pass at 64 x 64). One pass over ImageNet-1K at 224 x 224 would take about
+9.4 hours on that GPU; the paper trains for 300.
+
 ## How it is built
 
 * **Tensors are channel-first**, `{channels, height, width}`, all the way through.
@@ -176,7 +216,7 @@ the nearest option.
 wolframscript -file Tests/RunTests.wls
 ```
 
-45 tests: configuration and error messages; the layer normalisation, the
+51 tests: configuration and error messages; the layer normalisation, the
 relative bias (an exact table lookup), the attention head (uniform attention
 with no signal, following a strong bias), block shapes; whole networks
 (probabilities, labels, multi-label, features, raw arrays, feature extractor);
@@ -188,16 +228,18 @@ smoothing (the loss stops at its theoretical floor); resizing (identical at
 the same size, exact for linear tables, the centre kept, weights copied, and
 error messages); and stochastic depth (whole images dropped or scaled in
 training, unchanged in evaluation, rates rising linearly, layer counts,
-training, and the range check).
+training, and the range check); and pretrained networks, with a small local
+network in place of the published file (listing, a local file, a download from
+a URL and its cache, checksum refusal, a failed download, unknown names).
 
-**Status:** all 45 tests pass under Wolfram Engine 15.0. Earlier versions, from
+**Status:** all 51 tests pass under Wolfram Engine 15.0. Earlier versions, from
 13.0 onwards, have not been tested. The training tests use only the small
 CoAtNet-Nano network on simple made-up images.
 
 ## Not included
 
-* **Trained weights.** Networks start from random values. Train on your data,
-  or pre-train on a large image set first.
+* **ImageNet weights.** `CoAtNet` builds networks with random values, and the
+  only pretrained weights so far come from CIFAR-100 (see above).
 * Decoupled weight decay, mixed precision options and data
   augmentation: use `NetTrain`'s own options and your own image pipeline.
 
