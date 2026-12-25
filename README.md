@@ -30,6 +30,14 @@ Older versions will not find the paclet.
 The paclet's full name is `MohammedTalafha1/CoAtNet`. The first part is the publisher ID,
 which Wolfram requires in the name of every paclet in its Paclet Repository.
 
+Get the files, for example with git:
+
+```bash
+git clone https://github.com/mtalafha90/CoAtNet_Mathematica.git
+```
+
+Then load the paclet from that folder:
+
 ```wolfram
 PacletDirectoryLoad["/path/to/CoAtNet_Mathematica"];   (* once in each session *)
 Needs["MohammedTalafha1`CoAtNet`"]

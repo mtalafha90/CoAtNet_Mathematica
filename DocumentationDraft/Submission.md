@@ -78,6 +78,10 @@ larger = CoAtNetResize[net, CoAtNet["CoAtNet-Nano", "InputSize" -> 96, "Classes"
 Dimensions[larger[RandomImage[1, {96, 96}, ColorSpace -> "RGB"]]]
 ```
 
+## Source Control Repository
+
+https://github.com/mtalafha90/CoAtNet_Mathematica
+
 ## Keywords
 
 - CoAtNet

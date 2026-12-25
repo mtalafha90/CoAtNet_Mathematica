@@ -2320,14 +2320,7 @@ GitHub), you can provide the URL here.", "MoreInfoText"], Background ->
   "Source Control Repository", "SourceControlURL", "TemplateCellGroup"},
  CellID->553474780,ExpressionUUID->"b15c5456-5890-4b54-a4b4-e68429ea5428"],
 
-Cell["https://github.com/UserName/MyPaclet", "Text",
- CellEventActions->{Inherited, {"KeyDown", "\t"} :> Replace[SelectionMove[
-       SelectedNotebook[], After, Cell]; NotebookFind[
-       SelectedNotebook[], "TabNext", Next, CellTags, AutoScroll -> True, 
-       WrapAround -> True], Blank[NotebookSelection] :> SelectionMove[
-       SelectedNotebook[], All, CellContents, AutoScroll -> True]], 
-   PassEventsDown -> False, PassEventsUp -> False},
- CellTags->{"DefaultContent", "TabNext"},
+Cell["https://github.com/mtalafha90/CoAtNet_Mathematica", "Text",
  CellID->453625023,ExpressionUUID->"70af069e-3a55-4366-a65e-a4dd6c2ca8c6"]
 }, Open  ]],
 
