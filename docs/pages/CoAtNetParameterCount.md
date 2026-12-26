@@ -44,4 +44,4 @@ Expected: `208`.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetVariants`, `CoAtNetConfig`, `Information`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetVariants`](CoAtNetVariants.md), [`CoAtNetConfig`](CoAtNetConfig.md), `Information`

@@ -92,4 +92,4 @@ Expected: `{"dark", "light"}`.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetTrain`, `NetReplacePart`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetTrain`](CoAtNetTrain.md), `NetReplacePart`

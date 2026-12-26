@@ -233,4 +233,4 @@ Expected: the message `CoAtNet::heads` and `$Failed`.
 
 ## See Also
 
-`CoAtNetConfig`, `CoAtNetVariants`, `CoAtNetTrain`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetChain`, `NetInitialize`, `NetModel`
+[`CoAtNetConfig`](CoAtNetConfig.md), [`CoAtNetVariants`](CoAtNetVariants.md), [`CoAtNetTrain`](CoAtNetTrain.md), [`CoAtNetResize`](CoAtNetResize.md), [`CoAtNetFeatureExtractor`](CoAtNetFeatureExtractor.md), `NetChain`, `NetInitialize`, `NetModel`

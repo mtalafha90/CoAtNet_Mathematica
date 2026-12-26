@@ -58,4 +58,4 @@ Expected: `{128}`.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetTrain`, `NetTake`, `FeatureExtraction`, `Nearest`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetTrain`](CoAtNetTrain.md), `NetTake`, `FeatureExtraction`, `Nearest`

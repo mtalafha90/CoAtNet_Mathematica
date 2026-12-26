@@ -1,9 +1,9 @@
 #!/usr/bin/env wolframscript
-(* Runs every example in the documentation drafts and prints its result.
+(* Runs every example in docs/pages and prints its result.
    From the repository root:
-     wolframscript -file DocumentationDraft/CheckExamples.wls
-     wolframscript -file DocumentationDraft/CheckExamples.wls all    (also those that need a download) *)
-$here = DirectoryName[$InputFileName];
+     wolframscript -file docs/CheckExamples.wls
+     wolframscript -file docs/CheckExamples.wls all    (also those that need a download) *)
+$here = DirectoryName[ExpandFileName[$InputFileName]];
 Get[FileNameJoin[{$here, "..", "Kernel", "CoAtNet.wl"}]];
 $all = MemberQ[$ScriptCommandLine, "all"];
 $problems = 0;
@@ -24,7 +24,7 @@ Do[
   MapIndexed[
     (Print[" example ", First[#2]]; runExample[#1]) &,
     StringCases[Import[file, "Text"], "```wolfram\n" ~~ Shortest[code__] ~~ "\n```" :> code]],
-  {file, FileNames["CoAtNet*.md" | "Submission.md", $here]}
+  {file, FileNames["CoAtNet*.md" | "Submission.md", FileNameJoin[{$here, "pages"}]]}
 ];
 Print["\nexamples with problems: ", $problems];
 Exit[If[$problems == 0, 0, 1]];

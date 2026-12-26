@@ -37,4 +37,4 @@ Expected: a table with one row for each variant.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetConfig`, `CoAtNetParameterCount`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetConfig`](CoAtNetConfig.md), [`CoAtNetParameterCount`](CoAtNetParameterCount.md)

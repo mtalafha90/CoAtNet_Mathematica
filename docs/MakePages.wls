@@ -1,15 +1,16 @@
 #!/usr/bin/env wolframscript
-(* Makes the paclet's documentation notebooks from the drafts in this folder.
+(* Makes the paclet's documentation notebooks from the Markdown files in docs/pages.
    From the repository root:
 
-     wolframscript -file DocumentationDraft/MakePages.wls                  (every page)
-     wolframscript -file DocumentationDraft/MakePages.wls CoAtNet Guide    (only these)
-     wolframscript -file DocumentationDraft/MakePages.wls Submission       (the submission notebook)
+     wolframscript -file docs/MakePages.wls                  (every page)
+     wolframscript -file docs/MakePages.wls CoAtNet Guide    (only these)
+     wolframscript -file docs/MakePages.wls Submission       (the submission notebook)
 
    Each page starts from the template that Wolfram's Documentation Tools palette uses, and is
-   filled in from its draft. Every example is evaluated, so the pages hold real output; the
-   "Expected" lines of the drafts are left out. Pages that exist are replaced, so change the
-   drafts, not the notebooks. Some examples download data or weights the first time.
+   filled in from its Markdown file. Every example is evaluated, so the pages hold real output;
+   the "Expected" lines of the Markdown files are left out. Pages that exist are replaced, so
+   change the Markdown files, not the notebooks. Some examples download data or weights the
+   first time.
 
    Works with the free Wolfram Engine, whose hidden front end writes the notebooks. *)
 
@@ -28,9 +29,9 @@ $templates = FileNameJoin[{$InstallationDirectory, "AddOns", "Applications", "Do
 
 fail[text__] := (Print["Error: ", text]; Exit[2]);
 
-(* ---- reading a draft ---------------------------------------------------------------- *)
+(* ---- reading a Markdown file --------------------------------------------------------- *)
 
-readDraft[name_] := StringReplace[Import[FileNameJoin[{$here, name <> ".md"}], "Text", CharacterEncoding -> "UTF-8"], "\r" -> ""];
+readSource[name_] := StringReplace[Import[FileNameJoin[{$here, "pages", name <> ".md"}], "Text", CharacterEncoding -> "UTF-8"], "\r" -> ""];
 
 (* <|"Usage" -> text, ...|>, split at the headings of the given level. *)
 sections[text_, mark_] := Association @ Map[
@@ -139,7 +140,7 @@ exampleCells[text_, page_] := Flatten @ Riffle[
   delimiter[]];
 delimiter[] := cell[BoxData[InterpretationBox[Cell["\t", "ExampleDelimiter"], $Line = 0; Null]], "ExampleDelimiter"];
 
-(* The page loads the paclet itself, so Needs and the drafts' own comments are left out. *)
+(* The page loads the paclet itself, so Needs and the comments in the examples are left out. *)
 statements[c_] := Module[{rest = StringTrim[StringReplace[c, {"(*" ~~ Shortest[__] ~~ "*)" -> "", "Needs[\"" <> $context <> "\"];" -> ""}]], lines, found = {}, now = ""},
   lines = StringSplit[rest, "\n"];
   Do[now = If[now === "", line, now <> "\n" <> line];
@@ -190,19 +191,19 @@ withExamples[heading_, {}] := heading;
 withExamples[heading_, cells_] := Cell[CellGroupData[Prepend[cells, heading], Open]];
 subsection[title_] := cell[BoxData[InterpretationBox[Cell[title, "ExampleSubsection"], $Line = 0; Null]], "ExampleSubsection"];
 
-functionPage[page_] := Module[{draft = sections[readDraft[page], "##"], known, examples},
+functionPage[page_] := Module[{source = sections[readSource[page], "##"], known, examples},
   known = {"Usage", "Details & Options", "See Also", "Basic Examples", "Scope", "Options", "Applications", "Properties & Relations", "Possible Issues"};
-  If[!SubsetQ[known, Keys[draft]], fail["unknown sections in ", page, ": ", Complement[Keys[draft], known]]];
+  If[!SubsetQ[known, Keys[source]], fail["unknown sections in ", page, ": ", Complement[Keys[source], known]]];
   examples = Association @ KeyValueMap[
     #1 -> If[#1 === "Options",
       KeyValueMap[withExamples[subsection[StringTrim[#1, "\""]], exampleCells[#2, page]] &, sections[#2, "###"]],
       exampleCells[#2, page]] &,
-    KeyDrop[draft, {"Usage", "Details & Options", "See Also"}]];
+    KeyDrop[source, {"Usage", "Details & Options", "See Also"}]];
   template["FunctionBaseTemplateExt.nb"] /. metadata[$paclet <> "/ref/" <> page, page] /. {
     Cell["XXXX", "ObjectName", a___] :> Cell[page, "ObjectName", a],
-    Cell[_, "Usage", ___] :> usageCell[draft["Usage"], page],
-    Cell["XXXX", "Notes", ___] :> Sequence @@ noteCells[draft["Details & Options"], page],
-    Cell[TextData[{Cell[_, "InlineSeeAlsoFunction", ___], add_}], "SeeAlso", a___] :> Cell[TextData[Append[seeAlso[draft["See Also"]], add]], "SeeAlso", a],
+    Cell[_, "Usage", ___] :> usageCell[source["Usage"], page],
+    Cell["XXXX", "Notes", ___] :> Sequence @@ noteCells[source["Details & Options"], page],
+    Cell[TextData[{Cell[_, "InlineSeeAlsoFunction", ___], add_}], "SeeAlso", a___] :> Cell[TextData[Append[seeAlso[source["See Also"]], add]], "SeeAlso", a],
     Cell["XXXX", "MoreAbout", a___] :> Cell[TextData[guideLink[]], "MoreAbout", a],
     Cell[_, "ExampleInitialization", a___] :> Cell[BoxData[RowBox[{"Needs", "[", "\"\<" <> $context <> "\>\"", "]"}]], "ExampleInitialization", a],
     h : Cell[_, "PrimaryExamplesSection", ___] :> withExamples[h, examples["Basic Examples"]],
@@ -223,25 +224,25 @@ reference[s_] := First @ StringCases[s, t__ ~~ ", <" ~~ u__ ~~ ">" :>
 $systemGuides = <|"Neural Networks" -> "NeuralNetworks", "Machine Learning" -> "MachineLearning", "Image Processing & Analysis" -> "ImageProcessing"|>;
 $guideHeadings = {"Abstract", "Functions", "Related guides", "Reference"};
 
-guidePage[] := Module[{draft = sections[readDraft["Guide"], "##"], groups},
-  If[Keys[draft] =!= $guideHeadings, fail["the sections of Guide.md must be ", $guideHeadings]];
+guidePage[] := Module[{source = sections[readSource["Guide"], "##"], groups},
+  If[Keys[source] =!= $guideHeadings, fail["the sections of Guide.md must be ", $guideHeadings]];
   groups = KeyValueMap[
     Cell[CellGroupData[Prepend[guideEntry /@ Cases[blocks[#2], bullet[b_] :> b], cell[#1, "GuideFunctionsSubsection"]], Open]] &,
-    sections[draft["Functions"], "###"]];
+    sections[source["Functions"], "###"]];
   template["GuideBaseTemplateExt.nb"] /. metadata[$paclet <> "/guide/CoAtNet", "Guide"] /. {
     Cell["XXXX", "GuideTitle", a___] :> Cell[$guideTitle, "GuideTitle", a],
-    Cell["XXXX", "GuideAbstract", ___] :> Sequence @@ (textCell[First[#], "GuideAbstract", "Guide"] & /@ blocks[draft["Abstract"]]),
+    Cell["XXXX", "GuideAbstract", ___] :> Sequence @@ (textCell[First[#], "GuideAbstract", "Guide"] & /@ blocks[source["Abstract"]]),
     Cell[CellGroupData[{h : Cell[_, "GuideFunctionsSection", ___], ___}, o_]] :> Cell[CellGroupData[Prepend[Riffle[groups, cell["\t", "GuideDelimiter"]], h], o]],
     Cell[CellGroupData[{h : Cell[_, "GuideMoreAboutSection", ___], ___}, o_]] :> Cell[CellGroupData[Prepend[
       cell[TextData[ButtonBox[#, BaseStyle -> "Link", ButtonData -> "paclet:guide/" <> $systemGuides[#]]], "GuideMoreAbout"] & /@
-        Cases[blocks[draft["Related guides"]], bullet[b_] :> b], h], o]],
-    h : Cell[_, "GuideRelatedLinksSection", ___] :> Cell[CellGroupData[{h, reference[blocks[draft["Reference"]][[1, 1]]]}, Open]]}
+        Cases[blocks[source["Related guides"]], bullet[b_] :> b], h], o]],
+    h : Cell[_, "GuideRelatedLinksSection", ___] :> Cell[CellGroupData[{h, reference[blocks[source["Reference"]][[1, 1]]]}, Open]]}
 ];
 
 (* ---- the submission notebook ---------------------------------------------------------- *)
 
 (* The text of Submission.md in the notebook that Wolfram's own generator makes from the paclet. *)
-submissionNotebook[] := Module[{draft = sections[readDraft["Submission"], "##"], copy, nb, names, items, ticked, picture},
+submissionNotebook[] := Module[{source = sections[readSource["Submission"], "##"], copy, nb, names, items, ticked, picture},
   Needs["PacletResource`" -> None];
   (* a copy with only the paclet's own files, so that nothing else in this folder is listed *)
   copy = CreateDirectory[];
@@ -251,23 +252,23 @@ submissionNotebook[] := Module[{draft = sections[readDraft["Submission"], "##"],
   DeleteDirectory[copy, DeleteContents -> True];
   If[!MatchQ[nb, _Notebook], fail["Wolfram's generator gave ", Short[nb]]];
 
-  names[key_] := Cases[blocks[draft[key]], bullet[b_] :> b];
+  names[key_] := Cases[blocks[source[key]], bullet[b_] :> b];
   items[key_] := textCell[#, "Item", "Submission"] & /@ names[key];
   picture = Cell[BoxData[ToBoxes[headline[]]], "Output"];
   nb = Fold[fillGroup, nb, {
     "HeroImage" -> {picture},
-    "LongDescription" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[draft["Basic Description"]]),
-    "Details" -> noteCells[draft["Details"], "Submission"],
-    "SourceControlURL" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[draft["Source Control Repository"]]),
+    "LongDescription" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[source["Basic Description"]]),
+    "Details" -> noteCells[source["Details"], "Submission"],
+    "SourceControlURL" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[source["Source Control Repository"]]),
     "Keywords" -> items["Keywords"],
     "Source/Reference Citation" -> items["References"],
     "Links" -> items["Links"],
-    "Author Notes" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[draft["Author Notes"]])}];
+    "Author Notes" -> (textCell[First[#], "Text", "Submission"] & /@ blocks[source["Author Notes"]])}];
 
   (* the examples, after the group that loads the paclet and in place of the template's own *)
   nb = nb /. Cell[CellGroupData[{h : Cell[__, CellTags -> {___, "ExampleNotebook", ___}, ___], rest__}, o_], r___] :>
     Cell[CellGroupData[Join[{h, FirstCase[{rest}, Cell[CellGroupData[{Cell[__, CellTags -> {___, "ExampleInitialization", ___}, ___], ___}, _], ___], fail["no initialization group"], Infinity]}, KeyValueMap[
-      withExamples[cell[#1, "Subsection"], exampleCells[#2, "Submission"] /. "ExampleText" -> "Text"] &, sections[draft["Examples"], "###"]]], o], r];
+      withExamples[cell[#1, "Subsection"], exampleCells[#2, "Submission"] /. "ExampleText" -> "Text"] &, sections[source["Examples"], "###"]]], o], r];
 
   (* tick the boxes *)
   ticked = Join[names["Categories"], names["Environments"], names["Disclosures"], {"Windows", "MacOSX", "Unix"}];

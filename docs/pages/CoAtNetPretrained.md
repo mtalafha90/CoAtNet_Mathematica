@@ -113,4 +113,4 @@ Expected: the message `CoAtNetPretrained::unknown` and `$Failed`.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetTrain`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetReplacePart`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetTrain`](CoAtNetTrain.md), [`CoAtNetResize`](CoAtNetResize.md), [`CoAtNetFeatureExtractor`](CoAtNetFeatureExtractor.md), `NetReplacePart`

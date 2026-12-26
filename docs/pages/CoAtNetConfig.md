@@ -96,4 +96,4 @@ Expected: the message `CoAtNet::variant` and `$Failed`.
 
 ## See Also
 
-`CoAtNet`, `CoAtNetVariants`, `CoAtNetParameterCount`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetVariants`](CoAtNetVariants.md), [`CoAtNetParameterCount`](CoAtNetParameterCount.md)

@@ -175,4 +175,4 @@ Expected: a `NetTrainResultsObject`. With `All` after the options, the input is 
 
 ## See Also
 
-`CoAtNet`, `CoAtNetResize`, `CoAtNetFeatureExtractor`, `NetTrain`, `LearningRateMultipliers`
+[`CoAtNet`](CoAtNet.md), [`CoAtNetResize`](CoAtNetResize.md), [`CoAtNetFeatureExtractor`](CoAtNetFeatureExtractor.md), `NetTrain`, `LearningRateMultipliers`
