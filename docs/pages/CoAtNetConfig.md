@@ -32,12 +32,13 @@
 | `"StemWidth"` | channels of the first stem convolution |
 | `"PreNormActivation"` | whether SiLU follows the first batch norm of an MBConv block |
 | `"StrideMode"` | `"Pool"`: halve the size by average pooling before the expansion; `"Depthwise"`: by the depthwise convolution's stride |
-| `"SqueezeEarly"` | whether squeeze-and-excitation comes before the second batch norm |
+| `"SqueezeEarly"` | whether squeeze-and-excitation comes before the last batch norm |
 | `"SqueezeActivation"` | `"ReLU"` or `"SiLU"` inside squeeze-and-excitation |
 | `"OutputBias"` | whether the MBConv output and shortcut projections have biases |
 | `"ShortcutBias"` | whether the Transformer shortcut projection has a bias |
 | `"BatchNormEpsilon"`, `"LayerNormEpsilon"` | the normalisation epsilons, `10^-5` and `10^-6` |
 
+- In the `-rw` variants, `"Expansion"` is relative to the input channels of a block, `"SqueezeRatio"` is relative to its inner width, and `"Pooling"` has no effect, because these variants always use average pooling.
 - Block and channel counts for CoAtNet-0 to CoAtNet-4 follow Table 3 of the CoAtNet paper. The paper prints 1026 channels for the last stage of CoAtNet-2; this paclet uses 1024.
 
 ## Basic Examples
