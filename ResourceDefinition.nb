@@ -8,8 +8,8 @@ Cell["MohammedTalafha1/CoAtNet", "Title",
    "Title"},ExpressionUUID->"89778c70-5944-4bfc-b1da-2314b2a0157e"],
 
 Cell["\<\
-CoAtNet (convolution + relative attention) networks for image classification \
-and features, built from Wolfram neural network layers.\
+Build, train and use CoAtNet networks, which combine convolution and \
+attention to classify images\
 \>", "Text",
  Deletable->False,
  CellTags->{

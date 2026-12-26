@@ -117,7 +117,9 @@ wolframscript -file docs/MakePages.wls Submission
 The next steps need desktop Wolfram. Sign in with the account that owns the publisher ID, and open
 `ResourceDefinition.nb`. Then use the toolbar of the notebook:
 
-1. Choose **Check ▶ All**, and fix what it reports.
+1. Choose **Check ▶ All**, and fix what it reports. Three suggestions need no change: the two about
+   duplicate keys are a false alarm, because those lists are the connections of a network, and the
+   paclet works without declaring its symbols in `PacletInfo.wl`.
 2. Choose **Build ▶ All**.
 3. Choose **Check ▶ All** again. This time it also checks the built paclet.
 4. Choose **Submit to Repository**. Wolfram sends you an email when the paclet is published.
