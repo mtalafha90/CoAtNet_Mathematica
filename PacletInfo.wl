@@ -8,7 +8,17 @@ PacletObject[<|
   "Creator" -> "Mohammed Talafha",
   "License" -> "MIT",
   "Extensions" -> {
-    {"Kernel", "Root" -> "Kernel", "Context" -> "MohammedTalafha1`CoAtNet`"},
+    {"Kernel", "Root" -> "Kernel", "Context" -> "MohammedTalafha1`CoAtNet`",
+      "Symbols" -> {
+        "MohammedTalafha1`CoAtNet`CoAtNet",
+        "MohammedTalafha1`CoAtNet`CoAtNetConfig",
+        "MohammedTalafha1`CoAtNet`CoAtNetVariants",
+        "MohammedTalafha1`CoAtNet`CoAtNetTrain",
+        "MohammedTalafha1`CoAtNet`CoAtNetResize",
+        "MohammedTalafha1`CoAtNet`CoAtNetFeatureExtractor",
+        "MohammedTalafha1`CoAtNet`CoAtNetParameterCount",
+        "MohammedTalafha1`CoAtNet`CoAtNetPretrained"
+      }},
     {"Documentation"}
   }
 |>]

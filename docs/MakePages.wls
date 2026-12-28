@@ -290,21 +290,33 @@ fillGroup[nb_, tag_ -> cells_] := Module[{new},
   new = nb /. Cell[CellGroupData[{h : Cell[__, CellTags -> {___, tag, ___}, ___], ___}, o_], r___] :> Cell[CellGroupData[Prepend[cells, h], o], r];
   If[new === nb, fail["the template has no section ", tag]]; new];
 
-(* The stages of CoAtNet-0 for a 224 x 224 image: the picture gets smaller, the channels more. *)
-headline[] := Module[{stages, side, x = 0, shapes},
+(* Top: the stages of CoAtNet-0 for a 224 x 224 image. The picture gets smaller, the channels more.
+   Bottom: what one position looks at in the two kinds of stages. One unit is one point. *)
+headline[] := Module[{blue = RGBColor["#2B69A8"], orange = RGBColor["#D9742B"], stages, text, block, panel, x = 24},
   stages = {{"image", 224, 3, Lighter[Gray, 0.55]}, {"stem", 112, 64, RGBColor["#8FB8DE"]}, {"convolution", 56, 96, RGBColor["#4C8BC9"]},
-    {"convolution", 28, 192, RGBColor["#2B69A8"]}, {"attention", 14, 384, RGBColor["#F0A04B"]}, {"attention", 7, 768, RGBColor["#D9742B"]}};
-  side[s_] := 0.42 Log2[s / 3.5];
-  shapes = Table[With[{h = side[s[[2]]], d = 0.1 Log2[s[[3]]], x0 = x},
-    x += h + d + 0.75;
+    {"convolution", 28, 192, blue}, {"attention", 14, 384, RGBColor["#F0A04B"]}, {"attention", 7, 768, orange}};
+  text[s_, size_, color_, at_, offset_: {0, 0}] := Text[Style[s, size, color, FontFamily -> "Source Sans Pro"], at, offset];
+  block[{name_, size_, channels_, color_}] := With[{h = 17 Log2[size / 3.5], d = 4 Log2[channels], x0 = x, y = 345},
+    x += h + d + 28;
     {EdgeForm[{White, AbsoluteThickness[1]}],
-     Lighter[s[[4]], 0.35], Polygon[{{x0, h/2}, {x0 + h, h/2}, {x0 + h + d, h/2 + d}, {x0 + d, h/2 + d}}],
-     Darker[s[[4]], 0.2], Polygon[{{x0 + h, h/2}, {x0 + h + d, h/2 + d}, {x0 + h + d, -h/2 + d}, {x0 + h, -h/2}}],
-     s[[4]], Rectangle[{x0, -h/2}, {x0 + h, h/2}],
-     Text[Style[s[[1]], 13, GrayLevel[0.2], FontFamily -> "Source Sans Pro"], {x0 + (h + d)/2, -1.75}],
-     Text[Style[Row[{s[[2]], " \[Times] ", s[[2]], " \[Times] ", s[[3]]}], 10, GrayLevel[0.45], FontFamily -> "Source Sans Pro"], {x0 + (h + d)/2, -2.1}]}],
-    {s, stages}];
-  Graphics[shapes, ImageSize -> 700, Background -> White, PlotRangePadding -> 0.3]];
+     Lighter[color, 0.35], Polygon[{{x0, y + h/2}, {x0 + h, y + h/2}, {x0 + h + d, y + h/2 + d}, {x0 + d, y + h/2 + d}}],
+     Darker[color, 0.2], Polygon[{{x0 + h, y + h/2}, {x0 + h + d, y + h/2 + d}, {x0 + h + d, y - h/2 + d}, {x0 + h, y - h/2}}],
+     color, Rectangle[{x0, y - h/2}, {x0 + h, y + h/2}],
+     text[name, 18, GrayLevel[0.2], {x0 + (h + d)/2, 270}],
+     text[Row[{size, " \[Times] ", size}], 15, GrayLevel[0.4], {x0 + (h + d)/2, 248}]}];
+  (* a map of 7 x 7 positions; weight[i, j] is how much the one in the middle takes from each *)
+  panel[x0_, color_, title_, line1_, line2_, weight_] := {
+    EdgeForm[None], Lighter[color, 0.88], Rectangle[{x0, 20}, {x0 + 320, 220}],
+    EdgeForm[{Lighter[color, 0.88], AbsoluteThickness[2]}],
+    Table[{Lighter[color, 1 - weight[i, j]], Rectangle[{x0 + 100 + 22 i - 11, 120 + 22 j - 11}, {x0 + 100 + 22 i + 11, 120 + 22 j + 11}]}, {i, -3, 3}, {j, -3, 3}],
+    text[title, 22, Darker[color, 0.2], {x0 + 190, 152}, {-1, 0}],
+    text[line1, 18, GrayLevel[0.2], {x0 + 190, 118}, {-1, 0}],
+    text[line2, 18, GrayLevel[0.2], {x0 + 190, 94}, {-1, 0}]};
+  Graphics[{
+    block /@ stages,
+    panel[20, blue, "Convolution", "looks at the", "neighbours", Which[#1 == #2 == 0, 1, Max[Abs[{##}]] == 1, 0.5, True, 0] &],
+    panel[360, orange, "Attention", "looks at the", "whole image", If[#1 == #2 == 0, 1, 0.28 + 0.11 Mod[3 #1^2 + 2 #1 #2 + #2, 5]] &]},
+    PlotRange -> {{0, 700}, {0, 420}}, PlotRangePadding -> None, ImageSize -> 700, Background -> White]];
 
 (* ---- saving ---------------------------------------------------------------------------- *)
 

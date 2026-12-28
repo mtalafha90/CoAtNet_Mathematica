@@ -236,6 +236,10 @@ mbconvBlock[cin_Integer, cout_Integer, {h_Integer, w_Integer}, stride_Integer, c
 (* Relative attention (stages S3, S4)                                                   *)
 (* ---------------------------------------------------------------------------------- *)
 
+(* A connection from the input of a network to a layer or to a chain of layers. Written out,
+   several of them in one list look like duplicate keys to Wolfram's code checker. *)
+fromInput[part_] := NetPort["Input"] -> part;
+
 (* One head. Its input stacks the head's query, key and value ({d, n} each) and its
    bias ({n, n}) into one {3d + n, n} array, so that NetMapOperator can run all heads:
      scores = q^T k / sqrt(d) + bias    ({n queries, n keys})
@@ -256,12 +260,12 @@ attentionHead[d_Integer, n_Integer] := NetGraph[
     "mix" -> DotLayer[]
   |>,
   {
-    NetPort["Input"] -> "q" -> "qT",
-    NetPort["Input"] -> "k",
+    fromInput["q" -> "qT"],
+    fromInput["k"],
     {"qT", "k"} -> "scores" -> "scale",
-    NetPort["Input"] -> "bias",
+    fromInput["bias"],
     {"scale", "bias"} -> "addBias" -> "softmax" -> "weightsT",
-    NetPort["Input"] -> "v",
+    fromInput["v"],
     {"v", "weightsT"} -> "mix"
   },
   "Input" -> {3 d + n, n}
@@ -309,9 +313,9 @@ relativeAttention[cin_Integer, cout_Integer, {h_Integer, w_Integer}, d_Integer] 
       "output" -> conv1x1[cout]
     |>,
     {
-      NetPort["Input"] -> "query" -> "queryHeads",
-      NetPort["Input"] -> "key" -> "keyHeads",
-      NetPort["Input"] -> "value" -> "valueHeads",
+      fromInput["query" -> "queryHeads"],
+      fromInput["key" -> "keyHeads"],
+      fromInput["value" -> "valueHeads"],
       {"queryHeads", "keyHeads", "valueHeads", "bias"} -> "stack" -> "heads" -> "merge" -> "output"
     },
     "Input" -> {cin, h, w}

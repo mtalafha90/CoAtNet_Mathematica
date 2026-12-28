@@ -46,10 +46,11 @@ trained[{make[0.2], make[0.7]}]
 
 ### Scope
 
-List the pretrained networks, with their accuracy on held-out images:
+List the pretrained networks, with the share of held-out images that each one labels correctly:
 
 ```wolfram
-CoAtNetPretrained[]
+networks = Normal[CoAtNetPretrained[]];
+Grid[Lookup[networks, {"Variant", "Data", "Top1"}], Frame -> All]
 ```
 
 Turn a network into a feature extractor, which gives one vector per image:
