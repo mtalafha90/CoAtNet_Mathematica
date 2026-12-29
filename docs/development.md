@@ -19,8 +19,8 @@ everything except submitting the paclet.
 
 A built paclet contains only `PacletInfo.wl`, `Kernel` and `Documentation`.
 
-The paclet is named `MohammedTalafha1/CoAtNet`, and its functions are in the context
-`` MohammedTalafha1`CoAtNet` ``. The first part is the publisher ID, which Wolfram requires in the
+The paclet is named `MohammedTalafha/CoAtNet`, and its functions are in the context
+`` MohammedTalafha`CoAtNet` ``. The first part is the publisher ID, which Wolfram requires in the
 name of every paclet in its Paclet Repository.
 
 If you add a function, also add its full name to the list `"Symbols"` in `PacletInfo.wl`, and write

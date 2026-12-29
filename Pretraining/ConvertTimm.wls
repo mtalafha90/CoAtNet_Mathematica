@@ -74,7 +74,7 @@ convert[key_, dims_] := Module[{name = timmName[key], t},
 (* ---- conversion ------------------------------------------------------------------------- *)
 
 logitsNet = CoAtNet[variant, "Classes" -> Length[classes], "Encoder" -> None, "Output" -> "Logits"];
-dims = MohammedTalafha1`CoAtNet`Private`arrayDimensions[logitsNet];
+dims = MohammedTalafha`CoAtNet`Private`arrayDimensions[logitsNet];
 dims = KeySelect[dims, !MatchQ[#, {___, "rowSelect" | "columnSelect", "Array"}] &];   (* fixed, built in *)
 converted = KeyValueMap[convert, dims];
 unused = Complement[timmNames, Keys[converted]];

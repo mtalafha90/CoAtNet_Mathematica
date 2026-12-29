@@ -23,7 +23,7 @@ Then load the paclet, once in each session:
 
 ```wolfram
 PacletDirectoryLoad["/path/to/CoAtNet_Mathematica"];
-Needs["MohammedTalafha1`CoAtNet`"]
+Needs["MohammedTalafha`CoAtNet`"]
 ```
 
 ## Quick start

@@ -1,7 +1,7 @@
 Notebook[{
 
 Cell[CellGroupData[{
-Cell["MohammedTalafha1/CoAtNet", "Title",
+Cell["MohammedTalafha/CoAtNet", "Title",
  Deletable->False,
  CellTags->{
   "Name", "TemplateCell", 
@@ -723,7 +723,7 @@ Cell[TextData[{
  Cell[BoxData[
   ButtonBox["CoAtNetTrain",
    BaseStyle->"Link",
-   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNetTrain"]], 
+   ButtonData->"paclet:MohammedTalafha/CoAtNet/ref/CoAtNetTrain"]], 
   "InlineFormula",ExpressionUUID->"49590008-db38-4293-aac1-6342fc5d183a"],
  " adds a learning rate warm-up, a cosine decay and label smoothing to ",
  Cell[BoxData[
@@ -738,7 +738,7 @@ Cell[TextData[{
  Cell[BoxData[
   ButtonBox["CoAtNetResize",
    BaseStyle->"Link",
-   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNetResize"]], 
+   ButtonData->"paclet:MohammedTalafha/CoAtNet/ref/CoAtNetResize"]], 
   "InlineFormula",ExpressionUUID->"780cdd1c-1d11-4b34-9c4d-906bb000d821"],
  " moves a trained network to another image size and interpolates its \
 relative position tables."
@@ -750,13 +750,13 @@ Cell[TextData[{
  Cell[BoxData[
   ButtonBox["CoAtNet",
    BaseStyle->"Link",
-   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNet"]], 
+   ButtonData->"paclet:MohammedTalafha/CoAtNet/ref/CoAtNet"]], 
   "InlineFormula",ExpressionUUID->"0a3f34a6-8f4c-4b3f-9ecb-89d45b9ed5b1"],
  " start untrained. ",
  Cell[BoxData[
   ButtonBox["CoAtNetPretrained",
    BaseStyle->"Link",
-   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNetPretrained"]], 
+   ButtonData->"paclet:MohammedTalafha/CoAtNet/ref/CoAtNetPretrained"]], 
   "InlineFormula",ExpressionUUID->"9538de7a-5d80-4001-a8db-a95f64670fbd"],
  " downloads pretrained networks on first use, between 61 and 296 MB each."
 }], "Notes",
@@ -844,7 +844,7 @@ for your paclet."}], "MoreInfoText"], Background -> GrayLevel[0.95],
  CellTags->{"Primary Context", "PrimaryContext", "TemplateCellGroup"},
  CellID->944769214,ExpressionUUID->"5b953f84-07f3-40f2-95b3-72cc300bd5b9"],
 
-Cell["MohammedTalafha1`CoAtNet`", \
+Cell["MohammedTalafha`CoAtNet`", \
 "Text",ExpressionUUID->"b4ba22f8-3d85-4b95-88f8-bf7ec613edb7"]
 }, Open  ]],
 
@@ -983,7 +983,7 @@ Cell[BoxData[
 
 Cell[BoxData[
  RowBox[{
-  RowBox[{"Needs", "[", "\"\<MohammedTalafha1`CoAtNet`\>\"", "]"}], 
+  RowBox[{"Needs", "[", "\"\<MohammedTalafha`CoAtNet`\>\"", "]"}], 
   ";"}]], "Input", "Excluded",
  InitializationCell->True,
  CellID->814364577,ExpressionUUID->"00bbd1ff-dc87-4175-955d-3e12fec16f13"]
@@ -3372,7 +3372,7 @@ Cell[TextData[{
  Cell[BoxData[
   ButtonBox["CoAtNetPretrained",
    BaseStyle->"Link",
-   ButtonData->"paclet:MohammedTalafha1/CoAtNet/ref/CoAtNetPretrained"]], 
+   ButtonData->"paclet:MohammedTalafha/CoAtNet/ref/CoAtNetPretrained"]], 
   "InlineFormula",ExpressionUUID->"3af2962e-bba8-4a03-ad2a-a7856c16d0a7"],
  " with two arguments downloads a file from GitHub, checks its SHA-256 \
 checksum and keeps it in the user's application data folder. No other \

@@ -21,8 +21,8 @@ $here = DirectoryName[ExpandFileName[$InputFileName]];
 $root = ParentDirectory[$here];
 Get[FileNameJoin[{$root, "Kernel", "CoAtNet.wl"}]];
 
-$paclet = "MohammedTalafha1/CoAtNet";
-$context = "MohammedTalafha1`CoAtNet`";
+$paclet = "MohammedTalafha/CoAtNet";
+$context = "MohammedTalafha`CoAtNet`";
 $functions = Names[$context <> "*"];
 $guideTitle = "CoAtNet: Convolution and Attention Networks for Images";
 $templates = FileNameJoin[{$InstallationDirectory, "AddOns", "Applications", "DocumentationTools", "FrontEnd", "TextResources"}];

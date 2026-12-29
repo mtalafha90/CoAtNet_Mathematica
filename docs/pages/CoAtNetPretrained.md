@@ -37,7 +37,7 @@
 List the pretrained networks:
 
 ```wolfram
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNetPretrained[]
 ```
 
@@ -47,7 +47,7 @@ Classify a CIFAR-100 test image:
 
 ```wolfram
 (* needs a download *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];
 example = First[ResourceData["CIFAR-100", "TestData"]];
 {net[Keys[example]], Values[example]}
@@ -59,7 +59,7 @@ Classify a photo with an ImageNet-1k network:
 
 ```wolfram
 (* needs a download *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 net = CoAtNetPretrained["CoAtNet-0-rw", "ImageNet-1k"];
 net[ExampleData[{"TestImage", "Mandrill"}], {"TopProbabilities", 2}]
 ```
@@ -72,7 +72,7 @@ Measure the accuracy on all 10,000 test images:
 
 ```wolfram
 (* needs a download *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 net = CoAtNetPretrained["CoAtNet-0", "CIFAR-100"];
 test = ResourceData["CIFAR-100", "TestData"];
 N[Mean[Boole[MapThread[SameQ, {net[Keys[test], BatchSize -> 256], Values[test]}]]]]
@@ -86,7 +86,7 @@ Reuse the pretrained weights for your own labels: replace the final classificati
 
 ```wolfram
 (* needs a download *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 SeedRandom[1];
 make[level_] := Image[level + RandomReal[0.1, {64, 64, 3}], ColorSpace -> "RGB"];
 data = Join[Table[make[0.2] -> "dark", 16], Table[make[0.7] -> "light", 16]];
@@ -105,7 +105,7 @@ Only the listed combinations exist:
 
 ```wolfram
 (* gives a message *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNetPretrained["CoAtNet-0", "ImageNet-1k"]
 ```
 

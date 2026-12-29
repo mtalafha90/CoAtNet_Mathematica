@@ -46,7 +46,7 @@
 Get the configuration of a variant:
 
 ```wolfram
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNetConfig["CoAtNet-0"]
 ```
 
@@ -55,7 +55,7 @@ Expected: an association with the keys listed above.
 Change one value:
 
 ```wolfram
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNetConfig["CoAtNet-0", "HeadDimension" -> 64]["HeadDimension"]
 ```
 
@@ -66,7 +66,7 @@ Expected: `64`.
 Build a network that uses maximum pooling:
 
 ```wolfram
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNet[CoAtNetConfig["CoAtNet-Nano", "Pooling" -> Max], "InputSize" -> 64, "Classes" -> 3]
 ```
 
@@ -77,7 +77,7 @@ Expected: an uninitialised `NetChain`.
 Compare the number of blocks in every variant:
 
 ```wolfram
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 AssociationMap[CoAtNetConfig[#]["Blocks"] &, CoAtNetVariants[]]
 ```
 
@@ -89,7 +89,7 @@ An unknown name gives a message that lists the known names:
 
 ```wolfram
 (* gives a message *)
-Needs["MohammedTalafha1`CoAtNet`"];
+Needs["MohammedTalafha`CoAtNet`"];
 CoAtNetConfig["CoAtNet-9"]
 ```
 

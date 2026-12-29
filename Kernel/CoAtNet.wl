@@ -12,7 +12,7 @@
 
    Tensors are channel-first throughout: {channels, height, width}. *)
 
-BeginPackage["MohammedTalafha1`CoAtNet`"];
+BeginPackage["MohammedTalafha`CoAtNet`"];
 
 CoAtNet::usage =
   "CoAtNet[\"name\"] builds an untrained CoAtNet network for the named variant.\n" <>
