@@ -18,10 +18,13 @@ Install the paclet from the
 You only do this once:
 
 ```wolfram
-PacletInstall["MohammedTalafha/CoAtNet"]
+PacletInstall["MohammedTalafha/CoAtNet", UpdatePacletSites -> True]
 ```
 
-Then load it, once in each session:
+The option makes Wolfram download its latest list of paclets first, so that it finds this one. Run
+the same line again whenever you want to update the paclet.
+
+Then load the paclet, once in each session:
 
 ```wolfram
 Needs["MohammedTalafha`CoAtNet`"]
