@@ -2,7 +2,7 @@ PacletObject[<|
   "Name" -> "MohammedTalafha/CoAtNet",
   "PublisherID" -> "MohammedTalafha",
   "PrimaryContext" -> "MohammedTalafha`CoAtNet`",
-  "Version" -> "0.1.0",
+  "Version" -> "1.0.0",
   "WolframVersion" -> "15.0+",
   "Description" -> "Build, train and use CoAtNet networks, which combine convolution and attention to classify images",
   "Creator" -> "Mohammed Talafha",

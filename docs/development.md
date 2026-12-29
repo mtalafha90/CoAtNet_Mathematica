@@ -1,5 +1,11 @@
 # Working on the paclet
 
+Download the files:
+
+```bash
+git clone https://github.com/mtalafha90/CoAtNet_Mathematica.git
+```
+
 Run all commands from the main folder of the repository. The free Wolfram Engine is enough for
 everything except submitting the paclet.
 
@@ -108,17 +114,34 @@ Needs["PacletTools`"];
 PacletDocumentationBuild["/path/to/CoAtNet_Mathematica"]
 ```
 
-## Submit the paclet to Wolfram
+## Publish a new version
 
-`ResourceDefinition.nb` is the notebook for submitting the paclet to the Wolfram Paclet Repository.
-Make it again after you change `docs/pages/Submission.md` or `PacletInfo.wl`:
+The paclet is in the
+[Wolfram Paclet Repository](https://resources.wolframcloud.com/PacletRepository/resources/MohammedTalafha/CoAtNet/).
+To publish a change, first raise `"Version"` in `PacletInfo.wl`. The number has three parts, such as
+`1.0.0`:
+
+* Raise the first part if code that uses the paclet may stop working.
+* Raise the second part for new features.
+* Raise the third part for corrections.
+
+`ResourceDefinition.nb` is the notebook for submitting the paclet. Make it again after you change
+`docs/pages/Submission.md` or `PacletInfo.wl`:
 
 ```bash
 wolframscript -file docs/MakePages.wls Submission
 ```
 
-The next steps need desktop Wolfram. Sign in with the account that owns the publisher ID, and open
-`ResourceDefinition.nb`. Then use the toolbar of the notebook:
+The next steps need desktop Wolfram. Sign in with the account that owns the publisher ID, and set
+the ID:
+
+```wolfram
+CloudConnect["your Wolfram ID"];
+$PublisherID = "MohammedTalafha"
+```
+
+Open `ResourceDefinition.nb` in the same session. If you see grey boxes at the top, choose
+**Enable Dynamics**. Then use the toolbar of the notebook:
 
 1. Choose **Check ▶ All**, and fix what it reports.
 2. Choose **Build ▶ All**.

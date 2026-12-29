@@ -13,16 +13,17 @@ by Dai, Liu, Le and Tan (NeurIPS 2021).
 
 You need Wolfram 15.0 or later: either Mathematica or the free Wolfram Engine.
 
-Download the files:
-
-```bash
-git clone https://github.com/mtalafha90/CoAtNet_Mathematica.git
-```
-
-Then load the paclet, once in each session:
+Install the paclet from the
+[Wolfram Paclet Repository](https://resources.wolframcloud.com/PacletRepository/resources/MohammedTalafha/CoAtNet/).
+You only do this once:
 
 ```wolfram
-PacletDirectoryLoad["/path/to/CoAtNet_Mathematica"];
+PacletInstall["MohammedTalafha/CoAtNet"]
+```
+
+Then load it, once in each session:
+
+```wolfram
 Needs["MohammedTalafha`CoAtNet`"]
 ```
 
